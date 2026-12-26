@@ -11,6 +11,7 @@ import ManhattanChart from '@/components/ManhattanChart';
 import ScorecardDetail from '@/components/ScorecardDetail';
 import VoiceAsk from '@/components/VoiceAsk';
 import PartnershipTracker from '@/components/PartnershipTracker';
+import ShareScore from '@/components/ShareScore';
 import { useMatchWebSocket, Ball, Scorecard, ChatMessage } from '@/hooks/useMatchWebSocket';
 import { getLeaderboard, getMyPredictions, getCurrentUser, isLoggedIn, logout } from '@/lib/api';
 import { useSoundEffects } from '@/hooks/useSoundEffects';
@@ -190,6 +191,7 @@ export default function Home() {
       {/* Main content */}
       <main className="max-w-lg mx-auto px-4 py-4 pb-24 space-y-4">
         <Scoreboard scorecard={scorecard} team1={TEAM1} team2={TEAM2} matchStatus={matchStatus} />
+        <ShareScore scorecard={scorecard} team1={TEAM1} team2={TEAM2} />
 
         {inningsSummary && (
           <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-xl p-3">
