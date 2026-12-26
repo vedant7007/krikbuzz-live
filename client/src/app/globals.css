@@ -398,7 +398,7 @@ h3 { font-size: 1.0625rem; line-height: 1.3; font-weight: 680; letter-spacing: -
   .bug .bats, .bug .bowl { grid-row: 2; border-left: 0 !important; } .bug .bowl { border-left: 1px solid var(--line) !important; padding-inline: 14px; } .bug .bats { padding-right: 12px; } .bug .ovr { grid-row: 3; } .bug .ovr .lbl { display: none; }
   .pair .n { font-size: .9375rem; } .pair .r { font-size: 1.1875rem; } .pair { column-gap: 8px; }
   .tok { width: 32px; height: 32px; }
-  .crowd .wrap { grid-template-columns: 1fr 1fr; gap: 12px; } .crowd .win { grid-column: 1 / -1; grid-row: 1; } .cheer { justify-content: center; }
+  .crowd .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; } .crowd .win { grid-column: 1 / -1; grid-row: 1; } .cheer { justify-content: center; }
   .ball, .ball.wkt { grid-template-columns: 38px 34px minmax(0, 1fr) 40px; gap: 10px; padding-right: 0; } .ball.wkt { margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter) 8px; } .ball .no { font-size: 1.0625rem; } .ball.big .txt { font-size: 1.1875rem; }
   .over-head { margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); gap: 10px; }
   .result { grid-template-columns: minmax(0, 1fr); }
@@ -420,7 +420,7 @@ h3 { font-size: 1.0625rem; line-height: 1.3; font-weight: 680; letter-spacing: -
 /* Wide tables scroll inside their own box and never push the page sideways. */
 .stack, .card-grid > * { grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .stack > *, .scroll { min-width: 0; max-width: 100%; }
-@media (max-width: 420px) {
+@media (max-width: 460px) {
   .tbl th, .tbl td { padding-inline: 4px; white-space: normal; }
   .tbl th:first-child, .tbl td:first-child { padding-left: 0; } .tbl th:last-child, .tbl td:last-child { padding-right: 0; }
   .tbl th { font-size: .8125rem; hyphens: none; }
@@ -429,4 +429,5 @@ h3 { font-size: 1.0625rem; line-height: 1.3; font-weight: 680; letter-spacing: -
 @media (max-width: 345px) {
   .header .wrap { gap: 8px; } .header .brand { font-size: 1.0625rem; gap: 7px; }
   .header .link-state { font-size: .8125rem; gap: 6px; } .header .right { gap: 6px; }
+  .cheer { padding-inline: 8px; font-size: .9375rem; gap: 6px; }
 }
