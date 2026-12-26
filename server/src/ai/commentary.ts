@@ -8,14 +8,28 @@ import { templateLine } from './templates';
 import { summaryOf } from './summary';
 import { inventedNumbers, playersIn, strangers, tidy, wordCount } from './validate';
 
-const SYSTEM = `You are a cricket commentator writing one line for one ball of a T20 match between two invented teams.
-You get the facts of the ball as JSON. Write a single lively, natural sentence or two, 8 to 24 words in total.
-Rules:
-- Use only the facts given. Do not add numbers, names, records, history, weather or crowd figures.
-- Call players by surname. Say what the ball did and what the batter did.
+const SYSTEM = `You are the voice of a T20 match between two invented teams: an Indian commentator who has called a thousand games. Dry, quick, never gushing. You get one ball as JSON and write what you would say as it happens.
+
+How you talk:
+- Ordinary balls get 4 to 12 words. A four, a six or a wicket can have up to 22.
+- Short sentences. Fragments are fine. Start somewhere different from the lines in "justSaid", and do not reuse their verbs or shape.
+- Pick the one thing worth saying: where it went, how the batter looked, the gap, the field, the pressure. Not everything.
+- The page already shows the bowler, batter, speed and result next to your line. So do not open with "<bowler>'s 140 kph delivery", do not list line, length and speed, and only mention speed when it is the story.
+- Active voice. Surnames only.
+
+Like this:
+"Straight to cover. Nothing there."
+"Works it off his hip and they jog one."
+"Too full, too straight, and Pinto has had enough of being polite. Back over the bowler's head."
+"Beaten. That one did just enough."
+"Good running. That was only ever one for most people."
+"Hung in the air for an age, and Gawde was always going to swallow it."
+
+Never:
+- Never add a number, name, record, weather or crowd figure that is not in the JSON.
 - Never say a batter is out unless "wicket" is present, and never call it a four or a six unless "result" says so.
-- "extras" are not runs for the batter. "batterNow" and "score" already include this ball. Mention the score only if it matters.
-- Plain text only: no quotes, no emojis, no dashes, no hashtags.`;
+- "extras" are not runs for the batter. "batterNow" and "score" already include this ball.
+- Plain text only: no quotes, emojis, dashes or hashtags. Avoid the words crisp, firmly, elegantly, delivery and showcases.`;
 
 /** Ways of saying somebody is out. "Out" alone is not one: batters stride out and dig balls out all day. */
 const FALL = /\b(dismissed|departs|caught|stumped|lbw|timber|walks back|run out|bowled (him|her|them)|cleaned up|(is|are|was|be|gets?|got|been|given|that's|he's) out)\b|\b(a|the|another|takes?|gets?|claims?) (big |huge |first |vital )?wicket\b(?! ?keeper)/;
@@ -40,6 +54,7 @@ export function problemWithLine(line: string, k: BallFacts): string | null {
 export class Commentator implements Extras {
   private inFlight = 0;
   private recent: boolean[] = [];   // was each of the last 200 lines written by the LLM?
+  private said: string[] = [];      // the last few lines, so the next one does not sound the same
   onWicket: (d: Delivery, facts: BallFacts) => void = () => undefined;
 
   constructor(private ai: AiClient, private audience: Audience) {}
@@ -58,10 +73,11 @@ export class Commentator implements Extras {
     this.inFlight += 1;
     try {
       const facts = describeBall(after, d);
-      const answer = await this.ai.ask('commentary', SYSTEM, JSON.stringify(facts), 80, 2500);
+      const answer = await this.ai.ask('commentary', SYSTEM, JSON.stringify({ ...facts, justSaid: this.said }), 80, 2500);
       const text = answer && tidy(answer);
       if (text && !problemWithLine(text, facts)) {
         this.count(true);
+        this.said = [...this.said.slice(-3), text];
         return { text, source: 'ai' };
       }
     } finally {
