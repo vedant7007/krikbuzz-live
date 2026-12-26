@@ -1,93 +1,59 @@
-import { Router, Response } from 'express';
-import pool from '../db/pool';
-import { requireAuth, AuthRequest } from '../middleware/auth';
+import { Router } from 'express';
+import { z } from 'zod';
+import type { App } from '../app';
+import { HttpError, parse, requireAuth } from '../http';
+import { toWire } from '../predictions';
+import type { SavedPrediction } from '../store/feed-store';
+import { isOutage } from '../store/db';
+import { log } from '../log';
 
-const router = Router();
-
-// POST /api/matches/:id/predictions - make a prediction
-router.post('/:id/predictions', requireAuth, async (req: AuthRequest, res: Response) => {
-  try {
-    const { id: matchId } = req.params;
-    const { innings, over, bucket } = req.body;
-    const userId = req.user!.id;
-
-    // Validate bucket
-    const validBuckets = ['0-5', '6-10', '11+'];
-    if (!validBuckets.includes(bucket)) {
-      return res.status(400).json({ error: 'Invalid bucket. Must be one of: 0-5, 6-10, 11+' });
-    }
-
-    if (innings === undefined || over === undefined) {
-      return res.status(400).json({ error: 'innings and over are required' });
-    }
-
-    const inningsNum = parseInt(innings);
-    const overNum = parseInt(over);
-
-    if (isNaN(inningsNum) || isNaN(overNum) || inningsNum < 1 || inningsNum > 2 || overNum < 0) {
-      return res.status(400).json({ error: 'Invalid innings or over number' });
-    }
-
-    // Check if the over has already started (any ball bowled in this over)
-    const overStarted = await pool.query(
-      `SELECT 1 FROM balls
-       WHERE match_id = $1 AND innings = $2 AND over_number = $3 AND is_legal = TRUE
-       LIMIT 1`,
-      [matchId, inningsNum, overNum]
-    );
-
-    if (overStarted.rows.length > 0) {
-      return res.status(409).json({ error: 'This over has already started. Predictions are locked.' });
-    }
-
-    // Check for duplicate prediction (one per fan per over)
-    const existing = await pool.query(
-      `SELECT id FROM predictions
-       WHERE match_id = $1 AND user_id = $2 AND innings = $3 AND over_number = $4`,
-      [matchId, userId, inningsNum, overNum]
-    );
-
-    if (existing.rows.length > 0) {
-      return res.status(409).json({ error: 'You already predicted for this over' });
-    }
-
-    // Insert prediction
-    const result = await pool.query(
-      `INSERT INTO predictions (match_id, user_id, innings, over_number, bucket)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, match_id, innings, over_number, bucket, score, settled, created_at`,
-      [matchId, userId, inningsNum, overNum, bucket]
-    );
-
-    return res.status(201).json({ prediction: result.rows[0] });
-  } catch (err: any) {
-    if (err.code === '23505') {
-      return res.status(409).json({ error: 'You already predicted for this over' });
-    }
-    console.error('Prediction error:', err);
-    return res.status(500).json({ error: 'Internal server error' });
-  }
+const body = z.object({
+  innings: z.union([z.literal(1), z.literal(2)], 'innings must be 1 or 2'),
+  over: z.int('over must be a whole number from 0 to 19').min(0, 'over must be 0 or more').max(19, 'over must be 19 or less'),
+  bucket: z.enum(['0-5', '6-10', '11+'], 'bucket must be 0-5, 6-10 or 11+'),
 });
 
-// GET /api/matches/:id/predictions/my - get user's predictions
-router.get('/:id/predictions/my', requireAuth, async (req: AuthRequest, res: Response) => {
-  try {
-    const { id: matchId } = req.params;
-    const userId = req.user!.id;
+export function predictionRoutes(app: App) {
+  const r = Router();
+  const { model, db } = app;
 
-    const result = await pool.query(
-      `SELECT id, innings, over_number, bucket, score, settled, created_at
-       FROM predictions
-       WHERE match_id = $1 AND user_id = $2
-       ORDER BY innings, over_number`,
-      [matchId, userId]
-    );
+  r.post('/:id/predictions', requireAuth(app), async (req, res) => {
+    const { innings, over, bucket } = parse(body, req.body);
+    const user = req.user!;
+    const open = model.nextOpenOver();
+    // The feed closes an over the moment its first ball is decided, in this same thread, so this check cannot race it.
+    if (innings < open.innings || (innings === open.innings && over < open.over)) {
+      throw new HttpError(409, 'That over has already started', 'over_started');
+    }
+    const p: SavedPrediction = { userId: user.id, name: user.name, game: open.game, innings, over, bucket, settled: false, points: null, overRuns: null, at: Date.now() };
+    if (!model.book.add(p)) throw new HttpError(409, 'You have already predicted that over', 'already_predicted');
 
-    return res.json({ predictions: result.rows });
-  } catch (err) {
-    console.error('Get predictions error:', err);
-    return res.status(500).json({ error: 'Internal server error' });
-  }
-});
+    const params = [model.matchId, p.game, p.userId, innings, over, bucket];
+    const saving = db.query<{ id: string }>(`
+      INSERT INTO predictions (match_id, game, user_id, innings, over, bucket)
+      SELECT $1::text, $2::int, $3::uuid, $4::smallint, $5::smallint, $6::text
+      WHERE NOT EXISTS (SELECT 1 FROM deliveries WHERE match_id = $1 AND game = $2 AND innings = $4 AND over = $5)
+      ON CONFLICT DO NOTHING RETURNING id`, params).then((rows) => (rows.length ? 'saved' as const : 'refused' as const));
 
-export default router;
+    try {
+      if ((await saving) === 'refused') {
+        // Another server took this fan's prediction, or its ball reached the database first.
+        model.book.remove(p);
+        const [mine] = await db.query('SELECT 1 FROM predictions WHERE match_id = $1 AND game = $2 AND user_id = $3 AND innings = $4 AND over = $5', params.slice(0, 5));
+        throw mine ? new HttpError(409, 'You have already predicted that over', 'already_predicted') : new HttpError(409, 'That over has already started', 'over_started');
+      }
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      if (!isOutage(err)) { model.book.remove(p); throw err; }
+      // The database is away. The prediction stands in memory and is written when it returns.
+      log.warn('predictions', 'saved in memory for now', err);
+      app.store.job('INSERT INTO predictions (match_id, game, user_id, innings, over, bucket) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING', params);
+    }
+    model.touch();
+    app.bus.publish({ kind: 'prediction', prediction: p });
+    res.status(201).json({ prediction: toWire(p) });
+  });
+
+  r.get('/:id/predictions/me', requireAuth(app), (req, res) => { res.json({ predictions: model.book.mine(req.user!.id) }); });
+  return r;
+}

@@ -1,110 +1,47 @@
-import { Router, Request, Response } from 'express';
-import bcrypt from 'bcryptjs';
-import pool from '../db/pool';
-import { generateToken } from '../middleware/auth';
+import { Router } from 'express';
+import { z } from 'zod';
+import type { App } from '../app';
+import { COOKIE, HttpError, cookieOptions, ipOf, limit, parse, whoIs } from '../http';
+import { Users } from '../users';
+import type { User } from '../types';
 
-const router = Router();
-
-// POST /api/auth/signup
-router.post('/signup', async (req: Request, res: Response) => {
-  try {
-    const { email, password, name } = req.body;
-
-    if (!email || !password || !name) {
-      return res.status(400).json({ error: 'email, password, and name are required' });
-    }
-
-    if (typeof email !== 'string' || !email.includes('@')) {
-      return res.status(400).json({ error: 'Invalid email format' });
-    }
-
-    if (typeof password !== 'string' || password.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters' });
-    }
-
-    // Check if user already exists
-    const existing = await pool.query('SELECT id FROM users WHERE email = $1', [email.toLowerCase()]);
-    if (existing.rows.length > 0) {
-      return res.status(409).json({ error: 'Email already registered' });
-    }
-
-    const passwordHash = await bcrypt.hash(password, 12);
-
-    const result = await pool.query(
-      `INSERT INTO users (email, password_hash, name, role)
-       VALUES ($1, $2, $3, 'fan')
-       RETURNING id, email, name, role, created_at`,
-      [email.toLowerCase(), passwordHash, name]
-    );
-
-    const user = result.rows[0];
-    const token = generateToken({
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-    });
-
-    return res.status(201).json({
-      token,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        created_at: user.created_at,
-      },
-    });
-  } catch (err) {
-    console.error('Signup error:', err);
-    return res.status(500).json({ error: 'Internal server error' });
-  }
+const email = z.string('Enter your email').trim().toLowerCase().max(254, 'That email is too long').pipe(z.email('That does not look like an email address'));
+const signup = z.object({
+  email,
+  // bcrypt reads 72 bytes and silently ignores the rest, so longer ones are refused instead.
+  password: z.string('Choose a password').min(6, 'Use at least 6 characters').refine((p) => Buffer.byteLength(p) <= 72, 'Use at most 72 characters'),
+  name: z.string('Enter your name').trim().min(2, 'Use at least 2 characters for your name').max(40, 'Use at most 40 characters for your name')
+    .regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*$/u, 'That name has characters we cannot show'),
 });
+const login = z.object({ email, password: z.string('Enter your password').min(1, 'Enter your password').max(200, 'That password is too long') });
 
-// POST /api/auth/login
-router.post('/login', async (req: Request, res: Response) => {
-  try {
-    const { email, password } = req.body;
+export function authRoutes(app: App) {
+  const r = Router();
+  const start = (user: User) => app.users.token(user);
 
-    if (!email || !password) {
-      return res.status(400).json({ error: 'email and password are required' });
-    }
+  r.post('/signup', async (req, res) => {
+    const body = parse(signup, req.body);
+    await limit(app, res, `signup:${ipOf(req)}`, 100, 3_600_000, 'Too many new accounts from here. Try again later.');
+    const user = await app.users.create(body.email, body.password, body.name);
+    if (!user) throw new HttpError(409, 'That email already has an account', 'email_taken');
+    const token = start(user);
+    res.cookie(COOKIE, token, { ...cookieOptions, maxAge: Users.cookieMs }).status(201).json({ token, user });
+  });
 
-    const result = await pool.query(
-      'SELECT id, email, name, role, password_hash FROM users WHERE email = $1',
-      [email.toLowerCase()]
-    );
+  r.post('/login', async (req, res) => {
+    const body = parse(login, req.body);
+    const tries = `login:${ipOf(req)}:${body.email}`;
+    await limit(app, res, tries, 10, 300_000, 'Too many tries. Wait a few minutes and try again.');
+    const user = await app.users.login(body.email, body.password);
+    if (!user) throw new HttpError(401, 'Wrong email or password', 'bad_login');
+    await app.limits.clear(tries); // only wrong passwords add up
+    const token = start(user);
+    res.cookie(COOKIE, token, { ...cookieOptions, maxAge: Users.cookieMs }).json({ token, user });
+  });
 
-    if (result.rows.length === 0) {
-      return res.status(401).json({ error: 'Invalid email or password' });
-    }
+  // 200 with null when logged out, so an ordinary visit shows no failed request.
+  r.get('/me', async (req, res) => { res.json({ user: await whoIs(app, req) }); });
 
-    const user = result.rows[0];
-    const valid = await bcrypt.compare(password, user.password_hash);
-    if (!valid) {
-      return res.status(401).json({ error: 'Invalid email or password' });
-    }
-
-    const token = generateToken({
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-    });
-
-    return res.json({
-      token,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-      },
-    });
-  } catch (err) {
-    console.error('Login error:', err);
-    return res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-export default router;
+  r.post('/logout', (_req, res) => { res.clearCookie(COOKIE, cookieOptions).json({ ok: true }); });
+  return r;
+}
