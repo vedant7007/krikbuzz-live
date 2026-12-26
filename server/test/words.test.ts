@@ -7,7 +7,7 @@ import { TEMPLATE_COUNT, templateLine } from '../src/ai/templates';
 import { inventedNumbers, numbersIn, playersIn, strangers } from '../src/ai/validate';
 import { localVerdict } from '../src/ai/moderation';
 import { templateHighlights } from '../src/ai/summary';
-import { answerIsGrounded } from '../src/ai/ask';
+import { answerIsGrounded, withoutClaims } from '../src/ai/ask';
 import { directAnswer } from '../src/ai/direct';
 import { factsOf } from '../src/ai/facts';
 import { cardOf } from '../src/engine/reducer';
@@ -112,6 +112,10 @@ describe('ask', () => {
     expect(answerIsGrounded('CANNOT', json, 'q')).toBe(false);
     expect(answerIsGrounded('Yes, he scored 777 runs.', json, 'did he score 777?')).toBe(false);
     expect(answerIsGrounded('No, he has not scored 777 runs.', json, 'did he score 777?')).toBe(true);
+  });
+  it('drops opinions the number check cannot see', () => {
+    expect(withoutClaims('Khot conceded 19 runs in his over. That matters because it was the only big over.')).toBe('Khot conceded 19 runs in his over.');
+    expect(withoutClaims('It was the turning point.')).toBe('');
   });
   it('writes three grounded highlights', () => {
     const card = cardOf(m.state.innings[0]);
