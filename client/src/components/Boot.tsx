@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { howOut, outcome } from '@/lib/derive';
 import { store, useLive } from '@/lib/store';
+import { renewAlerts } from '@/lib/push';
 import { onToast } from '@/lib/toast';
 
 /** Starts the match connection once for the whole site, registers the offline worker, and speaks key moments to screen readers. */
@@ -11,7 +12,7 @@ export function Boot() {
 
   useEffect(() => {
     store.start();
-    if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') navigator.serviceWorker.register('/sw.js').catch(() => {});
+    if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') navigator.serviceWorker.register('/sw.js').then(renewAlerts).catch(() => {});
   }, []);
   useEffect(() => onToast(text => setToast({ id: Date.now(), text })), []);
   useEffect(() => {

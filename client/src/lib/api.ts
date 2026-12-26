@@ -39,7 +39,7 @@ export const api = {
   leaderboard: (scope: 'all' | 'game') => call<{ leaderboard: LeaderRow[] }>(`${match}/leaderboard?scope=${scope}`),
   status: () => call<EngineStatus>('/status'),
 
-  me: () => call<{ user: User }>('/auth/me'),
+  me: () => call<{ user: User | null }>('/auth/me'),
   login: (body: { email: string; password: string }) => call<{ user: User }>('/auth/login', { method: 'POST', body }),
   signup: (body: { email: string; password: string; name: string }) => call<{ user: User }>('/auth/signup', { method: 'POST', body }),
   logout: () => call<unknown>('/auth/logout', { method: 'POST', body: {} }),

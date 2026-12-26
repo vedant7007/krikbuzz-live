@@ -43,7 +43,7 @@ function Alerts() {
   const run = async (f: () => Promise<unknown>, next: boolean, done: string) => { setError(''); try { await f(); setOn(next); toast(done); } catch (e) { setError((e as Error).message); } };
   return (
     <div className="tile"><h3>Wicket alerts</h3>
-      <p className="muted">A notification when a wicket falls, even with this site closed.</p>
+      <p className="muted">A notification when a wicket falls, even with this site closed. They stop three hours after your last visit.</p>
       {!pushSupported() ? <p className="hint">This browser cannot receive alerts. On an iPhone, add the site to your Home Screen first.</p> : (
         <div className="row">
           <button className="btn" disabled={on === null} onClick={() => void run(on ? turnOffAlerts : turnOnAlerts, !on, on ? 'Wicket alerts are off' : 'Wicket alerts are on')}>{on ? 'Turn alerts off' : 'Turn alerts on'}</button>

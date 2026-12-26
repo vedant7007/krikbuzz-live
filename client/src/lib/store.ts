@@ -229,7 +229,7 @@ class MatchStore {
   addChat(message: MatchState['chat'][number]) { this.receive({ type: 'chat', message }); }
 
   async refreshUser() {
-    try { this.set({ user: (await api.me()).user }); void this.refreshPredictions(); } catch { this.set({ user: null, predictions: [] }); }
+    try { const { user } = await api.me(); this.set({ user }); if (user) void this.refreshPredictions(); } catch { this.set({ user: null, predictions: [] }); }
   }
   setUser(user: User | null) { this.set({ user, predictions: [] }); if (user) void this.refreshPredictions(); }
   async refreshPredictions() { try { this.set({ predictions: (await api.myPredictions()).predictions }); } catch { /* shown as empty */ } }

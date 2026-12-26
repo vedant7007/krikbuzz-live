@@ -7,6 +7,11 @@ export async function currentSubscription() {
   const reg = await navigator.serviceWorker.getRegistration();
   return (await reg?.pushManager.getSubscription()) ?? null;
 }
+/** Alerts run for a few hours after each visit, so the server never pushes for ever to a phone that lost interest. */
+export async function renewAlerts() {
+  const sub = await currentSubscription();
+  if (sub) await api.pushSubscribe(sub.toJSON());
+}
 export async function turnOnAlerts() {
   if ((await Notification.requestPermission()) !== 'granted') throw new Error('Notifications are blocked for this site. Allow them in your browser settings, then try again.');
   const { key } = await api.pushKey();
