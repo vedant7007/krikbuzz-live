@@ -125,6 +125,7 @@ describe('the match', () => {
   });
   it('balls?since returns every ball after seq, in order', async () => {
     const all = (await get(`${M}/balls`)).json.balls as Delivery[];
+    expect(all.every((b) => (b as Delivery & { type: string }).type === 'ball')).toBe(true);
     const seqs = all.map((b) => b.seq);
     expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
     const mid = seqs[Math.floor(seqs.length / 2)];

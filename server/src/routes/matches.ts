@@ -23,7 +23,7 @@ export function matchRoutes(app: App) {
   r.get('/:id/balls', (req, res) => {
     const since = req.query.since ?? '0';
     if (typeof since !== 'string' || !/^-?\d+$/.test(since.trim())) throw new HttpError(400, 'since must be a whole number', 'invalid');
-    res.json({ balls: model.ballsSince(Number(since)).map((b) => b.d) });
+    res.json({ balls: model.ballsSince(Number(since)).map((b) => ({ type: 'ball', ...b.d })) }); // the same shape as on the socket
   });
   r.get('/:id/leaderboard', (req, res) => {
     const scope = parse(z.enum(['all', 'game'], 'scope must be all or game'), req.query.scope ?? 'all');
@@ -36,7 +36,7 @@ export function matchRoutes(app: App) {
     await limit(app, res, `simulate:${req.user!.id}`, 2, 1000, 'One moment: two balls a second at most.');
     const ball = await app.feed.simulate(outcome ?? undefined);
     if (!ball) throw new HttpError(503, 'The match server did not answer, try again', 'busy');
-    res.json({ ball });
+    res.json({ ball: { type: 'ball', ...ball } });
   });
   return r;
 }
