@@ -352,10 +352,13 @@ describe('the website', () => {
     expect([r.headers.get('x-frame-options'), r.headers.get('x-content-type-options'), r.headers.get('x-powered-by')]).toEqual(['DENY', 'nosniff', null]);
     expect((await get('/login')).text).toContain('login');
     // Old .html addresses move to the clean one, and never to another site.
-    for (const [from, to] of [['/login.html', '/login'], ['/index.html', '/'], ['//other.example/x.html', '/other.example/x'], ['/\\\\other.example/x.html', '/other.example/x']]) {
+    for (const [from, to] of [['/login.html', '/login'], ['/index.html', '/']]) {
       const r = await fetch(s.url + from, { redirect: 'manual' });
-      if (r.status === 301) expect(new URL(r.headers.get('location')!, s.url).href).toBe(s.url + to);
-      else expect(r.status).toBe(404);
+      expect([r.status, r.headers.get('location')]).toEqual([301, to]);
+    }
+    for (const bad of ['//other.example/x.html', '/%5cother.example/x.html', '/nothing.html']) {
+      const r = await fetch(s.url + bad, { redirect: 'manual' });
+      expect([r.status, r.headers.get('location')]).toEqual([404, null]);
     }
     const lost = await get('/no-such-page');
     expect([lost.status, lost.text.includes('lost')]).toEqual([404, true]);

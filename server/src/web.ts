@@ -50,17 +50,21 @@ export function webRoutes(stateJson: () => string | null): Router {
     return true;
   };
 
-  // Pages have one address each, without the .html, and always go through sendPage.
-  // Extra slashes in front go too: "//other.site/x.html" would otherwise send the visitor to other.site.
-  r.get(/\.html$/, (req, res) => { res.redirect(301, `/${req.path.replace(/^[/\\]+/, '').replace(/(index)?\.html$/, '')}`); });
+  // Pages have one address each, without the .html. Old addresses are looked up in a fixed list,
+  // so nothing a visitor types can decide where they are sent.
+  const moved = new Map([...pages.keys()].map((name) => [`/${name}`, `/${name.replace(/(^|\/)index\.html$/, '').replace(/\.html$/, '')}`]));
+  r.get(/\.html$/, (req, res, next) => {
+    const to = moved.get(req.path);
+    if (to) res.redirect(301, to); else next();
+  });
 
   // The Docker build leaves .br and .gz copies next to large files, so this small server never compresses them itself.
+  const files = new Set(existsSync(root) ? readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(br|gz)$/.test(f)).map((f) => path.join(root, f)) : []);
   r.get(/\.(js|css|svg|json|txt|glb|wasm)$/, (req: Request, res, next) => {
     const file = path.join(root, path.normalize(decode(req.path)));
-    if (!file.startsWith(root + path.sep)) return next();
     const accepts = String(req.headers['accept-encoding'] ?? '');
     for (const [ext, encoding] of [['.br', 'br'], ['.gz', 'gzip']] as const) {
-      if (!new RegExp(`\\b${encoding}\\b`).test(accepts) || !existsSync(file + ext)) continue;
+      if (!files.has(file + ext) || !new RegExp(`\\b${encoding}\\b`).test(accepts)) continue;
       res.type(path.extname(file)).set({ 'Content-Encoding': encoding, Vary: 'Accept-Encoding', 'Cache-Control': cacheFor(file) });
       return res.sendFile(file + ext, { cacheControl: false, headers: { 'Content-Type': res.get('Content-Type')! } });
     }
