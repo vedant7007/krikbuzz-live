@@ -17,12 +17,12 @@ export function Results() {
   const wins = (t: 'GOL' | 'KON') => games.filter(g => g.winner === t).length;
   return (
     <>
-      <p className="lede">In the last {games.length}: Comets {wins('GOL')}, Tides {wins('KON')}.</p>
+      <p className="lede">{games.length === 1 ? 'After one match' : `Over the last ${games.length} matches`}: Comets {wins('GOL')}, Tides {wins('KON')}.</p>
       <ol style={{ marginTop: 28, borderTop: '2px solid var(--ink)' }}>
         {games.map(g => (
           <li className="result" key={g.game}>
             <span className="muted">Match {g.game}</span>
-            {[g.first, g.second].map(s => <span key={s.team} className={`side${g.winner && g.winner !== s.team ? ' lost' : ''}`}><Crest team={s.team} size={32} /><b>{TEAMS[s.team].short}</b><span className="fig">{s.score}</span></span>)}
+            {[g.first, g.second].map(s => <span key={s.team} className={`side${g.winner && g.winner !== s.team ? ' lost' : ''}`}><Crest team={s.team} size={32} /><b>{TEAMS[s.team].short}</b><span className="fig">{s.score.split(' ')[0]} <small>{s.score.split(' ')[1]}</small></span></span>)}
             <span><b>{g.text}</b>{(g.topScorer || g.topBowler) && <span className="muted" style={{ display: 'block', fontSize: '.9375rem' }}>{[g.topScorer, g.topBowler].filter(Boolean).join(', ')}</span>}</span>
           </li>
         ))}

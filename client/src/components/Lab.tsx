@@ -65,7 +65,7 @@ export function EngineFacts() {
   }, []);
   const up = s ? (s.uptimeSec > 86400 ? `${Math.floor(s.uptimeSec / 86400)}d ${Math.floor((s.uptimeSec % 86400) / 3600)}h` : s.uptimeSec > 3600 ? `${Math.floor(s.uptimeSec / 3600)}h ${Math.floor((s.uptimeSec % 3600) / 60)}m` : `${Math.floor(s.uptimeSec / 60)}m`) : '';
   const items: [string, string][] = s ? [
-    ['Fans connected now', String(s.connections)], ['Time to reach every fan', `${Math.max(1, Math.round(s.fanoutMs.p95))} ms`], ['Balls bowled so far', s.seq.toLocaleString('en-IN')],
+    ['Fans connected now', String(s.connections)], ['Time to reach every fan', `${Math.max(1, Math.round(s.fanoutMs.p95))} ms`], ['Latest ball number', s.seq.toLocaleString('en-IN')],
     ['Lines written by AI', `${Math.round(s.ai.aiCommentaryPct)}%`], ['Up for', up],
   ] : [];
   return <dl className="facts">{s ? items.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="fig">{v}</dd></div>) : Array.from({ length: 5 }, (_, i) => <div key={i}><div className="skel" style={{ height: 58 }} /></div>)}</dl>;

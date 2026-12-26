@@ -67,7 +67,7 @@ Neon's free tier gives 100 compute hours a month and sleeps after 5 idle minutes
 
 Health checks and the server's own keep-alive call do not count as somebody.
 
-A crash while idle loses balls that nobody saw. What it must never do is reuse a number somebody did see. Each write therefore also reserves the next 5000 numbers (`feed_state.reserved_seq`). After a crash the server continues above the reservation: there may be a jump in `seq`, never a step back. A clean stop hands the unused reservation back, so an ordinary restart leaves no gap.
+A crash while idle loses balls that nobody saw. What it must never do is reuse a number somebody did see. Each write therefore also reserves the next 5000 numbers (`feed_state.reserved_seq`). After a crash the server continues above the reservation: there may be a jump in `seq`, never a step back. A clean stop hands the unused reservation back, so a normal stop and start leaves no jump. In a rolling deploy the new server can start before the old one has stopped; it then takes the crash path and `seq` jumps ahead, which clients accept because they only rely on it going up.
 
 ### When the database is away
 

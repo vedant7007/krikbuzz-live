@@ -56,9 +56,9 @@ const Batting = ({ c }: { c: InningsCard }) => (
 );
 
 const Bowling = ({ c }: { c: InningsCard }) => (
-  <section><h2>Bowling</h2><div className="scroll"><table className="tbl">
+  <section><h2>Bowling</h2><div className="scroll"><table className="tbl bowling">
     <thead><tr><th scope="col">Bowler</th><th scope="col">Overs</th><th scope="col">Maidens</th><th scope="col">Runs</th><th scope="col">Wickets</th><th scope="col">Economy</th></tr></thead>
-    <tbody>{c.bowling.map(b => <tr key={b.name} className={b.bowling ? 'in' : ''}><td className="nm">{b.name}</td><td>{b.overs}</td><td>{b.maidens}</td><td>{b.runs}</td><td className="k">{b.wickets}</td><td>{b.economy.toFixed(2)}</td></tr>)}</tbody>
+    <tbody>{c.bowling.map(b => <tr key={b.name} className={b.bowling ? 'in' : ''}><td><span className="nm">{b.name}</span></td><td>{b.overs}</td><td>{b.maidens}</td><td>{b.runs}</td><td className="k">{b.wickets}</td><td>{b.economy.toFixed(2)}</td></tr>)}</tbody>
   </table></div></section>
 );
 
