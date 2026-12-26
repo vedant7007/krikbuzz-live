@@ -1,6 +1,6 @@
 /* Offline support and wicket alerts. */
-const PAGES = 'kb-pages-v1', FILES = 'kb-files-v1';
-const SHELL = ['/', '/scorecard', '/predictions', '/results'];
+const PAGES = 'kb-pages-v2', FILES = 'kb-files-v2';
+const SHELL = ['/', '/match', '/scorecard', '/predictions', '/results'];
 
 self.addEventListener('install', e => {
   // Take each page and the scripts it names, so the scorecard opens with no signal at all.
@@ -45,9 +45,9 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data.json(); } catch { /* show the default text */ }
-  e.waitUntil(self.registration.showNotification(d.title ?? 'Wicket', { body: d.body ?? 'A wicket has just fallen.', icon: '/icon-192.png', badge: '/icon-192.png', tag: 'wicket', renotify: true, data: { url: d.url ?? '/' } }));
+  e.waitUntil(self.registration.showNotification(d.title ?? 'Wicket', { body: d.body ?? 'A wicket has just fallen.', icon: '/icon-192.png', badge: '/icon-192.png', tag: 'wicket', renotify: true, data: { url: d.url ?? '/match' } }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => list[0] ? list[0].focus() : self.clients.openWindow(e.notification.data?.url ?? '/')));
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => list[0] ? list[0].focus() : self.clients.openWindow(e.notification.data?.url ?? '/match')));
 });

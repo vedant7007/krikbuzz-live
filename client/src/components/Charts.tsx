@@ -6,8 +6,8 @@ import { useLive } from '@/lib/store';
 import type { Delivery, TeamId } from '@/lib/types';
 
 /* Kit colours, with marigold deepened so thin lines read on white. */
-const INK: Record<TeamId, string> = { GOL: '#d98500', KON: '#2340e8' };
-const KIND = { four: '#ffd21f', six: '#6d33d9', wicket: '#c8102e', run: '#7d9488', dot: '#b7c5bd', extra: '#c99a2e' } as const;
+const INK: Record<TeamId, string> = { GOL: '#d97f00', KON: '#2340e8' };
+const KIND = { four: '#ffd21f', six: '#6d33d9', wicket: '#c8102e', run: '#7f8f9a', dot: '#b4c0c9', extra: '#c99a2e' } as const;
 
 export function Analysis() {
   const deliveries = useLive(l => l.state?.deliveries);
@@ -16,7 +16,8 @@ export function Analysis() {
   return (
     <section className="analysis" id="charts" aria-labelledby="charts-h">
       <div className="wrap">
-        <h2 id="charts-h" style={{ fontSize: 'clamp(1.75rem, 3vw, 2.5rem)' }}>Where the match is being won</h2>
+        <h2 id="charts-h">The innings, drawn</h2>
+        <p className="lede" style={{ marginTop: 8 }}>Every line and dot below is one ball. Click any of them to see it again on the ground.</p>
         <div className="charts">
           <Worm overs={overs} />
           <WagonWheel ds={ds} />
@@ -49,14 +50,14 @@ function Worm({ overs }: { overs: OverGroup[] }) {
   return (
     <figure className="panel">
       <header>
-        <div><h3>Run by run</h3><p className="cap">{read.length ? read.map(o => `${TEAMS[teamOf(o)].short} ${o.totalRuns}/${o.totalWickets}`).join(', ') + ` after ${at! + 1} overs` : 'Total after each over. Red dots are wickets.'}</p></div>
+        <div><h3>Who is ahead</h3><p className="cap">{read.length ? read.map(o => `${TEAMS[teamOf(o)].short} ${o.totalRuns}/${o.totalWickets}`).join(', ') + ` after ${at! + 1} overs` : 'Runs added up, over by over. A red dot is a wicket.'}</p></div>
         <Legend sets={sets} />
       </header>
       <svg className="chart big" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={sets.map(s => `${TEAMS[teamOf(s[0])].name} ${s[s.length - 1].totalRuns} for ${s[s.length - 1].totalWickets}`).join('. ') || 'No overs bowled yet'}
         onPointerMove={e => { const r = e.currentTarget.getBoundingClientRect(); const o = Math.floor((((e.clientX - r.left) / r.width) * W - L) / ((W - L - R) / 20)); setAt(o >= 0 && o < 20 ? o : null); }} onPointerLeave={() => setAt(null)}>
-        {Array.from({ length: max / step + 1 }, (_, i) => i * step).map(v => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="#d5dfd9" /><text x={L - 8} y={y(v) + 4} textAnchor="end">{v}</text></g>)}
+        {Array.from({ length: max / step + 1 }, (_, i) => i * step).map(v => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="#c3ced6" /><text x={L - 8} y={y(v) + 4} textAnchor="end">{v}</text></g>)}
         {[5, 10, 15, 20].map(o => <text key={o} x={x(o)} y={H - 6} textAnchor="middle">{o === 20 ? '20 overs' : o}</text>).map((t, i) => (i === 3 ? <text key="20" x={W - R} y={H - 6} textAnchor="end">20 overs</text> : t))}
-        {at !== null && <rect x={x(at)} width={(W - L - R) / 20} y={T} height={H - T - B} fill="#0f241c" opacity=".07" />}
+        {at !== null && <rect x={x(at)} width={(W - L - R) / 20} y={T} height={H - T - B} fill="#17120e" opacity=".07" />}
         {sets.map(s => {
           const c = INK[teamOf(s[0])];
           const pts = [[x(0), y(0)], ...s.map(o => [x(reach(o)), y(o.totalRuns)])];
@@ -86,7 +87,7 @@ function Manhattan({ overs }: { overs: OverGroup[] }) {
     <figure className="panel">
       <header><div><h3>Over by over</h3><p className="cap">{best ? `Biggest over so far: ${best.runs} off over ${best.over + 1} by the ${TEAMS[teamOf(best)].short}` : 'Runs in each over'}</p></div><Legend sets={sets} /></header>
       <svg className="chart big" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Runs scored in each over">
-        <line x1={L} x2={W} y1={H - B} y2={H - B} stroke="#0f241c" strokeWidth="1.5" />
+        <line x1={L} x2={W} y1={H - B} y2={H - B} stroke="#17120e" strokeWidth="1.5" />
         {[5, 10, 15, 20].map(o => <text key={o} x={L + (o - 0.5) * slot} y={H - 7} textAnchor="middle">{o}</text>)}
         {sets.map((s, si) => s.map(o => {
           const w = sets.length > 1 ? slot * 0.38 : slot * 0.66;
@@ -167,13 +168,13 @@ function PitchMap({ ds }: { ds: Delivery[] }) {
         <div><h3>Where they are bowling</h3><p className="cap">{balls.length ? `${plural(dots, 'dot ball')} from ${balls.length}` : 'No balls bowled yet'}</p></div>
         <select className="pick" aria-label="Bowler" value={name} onChange={e => setWho(e.target.value)}><option value="">All bowlers</option>{names.map(n => <option key={n}>{n}</option>)}</select>
       </header>
-      <svg className="chart" viewBox={`0 0 ${W} ${H}`} style={{ maxWidth: 380, marginInline: 'auto' }} role="img" aria-label={`Pitch map of ${plural(balls.length, 'ball')}`}>
+      <svg className="chart" viewBox={`-26 0 ${W + 26} ${H}`} style={{ maxWidth: 400, marginInline: 'auto' }} role="img" aria-label={`Pitch map of ${plural(balls.length, 'ball')}`}>
         <rect x={x(-1.52)} width={x(1.52) - x(-1.52)} y="8" height={H - 22} fill="#ead9b0" />
-        {zones.map(([a, b, label], i) => <g key={label}><rect x={x(-1.52)} width={x(1.52) - x(-1.52)} y={y(b)} height={y(a) - y(b)} fill="#b98f45" opacity={i === 2 ? .3 : i % 2 ? .1 : .02} /><text x="4" y={(y(a) + y(b)) / 2 + 4}>{label}</text></g>)}
+        {zones.map(([a, b, label], i) => <g key={label}><rect x={x(-1.52)} width={x(1.52) - x(-1.52)} y={y(b)} height={y(a) - y(b)} fill="#b98f45" opacity={i === 2 ? .3 : i % 2 ? .1 : .02} /><text x={x(-1.52) - 9} y={(y(a) + y(b)) / 2 + 4} textAnchor="end">{label}</text></g>)}
         <line x1={x(-1.32)} x2={x(1.32)} y1={y(1.22)} y2={y(1.22)} stroke="#fff" strokeWidth="2" />
-        {[-0.114, 0, 0.114].map(s => <line key={s} x1={x(s)} x2={x(s)} y1={H - 34} y2={H - 14} stroke="#0f241c" strokeWidth="3" strokeLinecap="round" />)}
+        {[-0.114, 0, 0.114].map(s => <line key={s} x1={x(s)} x2={x(s)} y1={H - 34} y2={H - 14} stroke="#17120e" strokeWidth="3" strokeLinecap="round" />)}
         {balls.map(d => { const { kind, label } = outcome(d);
-          return <circle key={d.seq} cx={x(d.leftHanded ? -d.pitchX : d.pitchX)} cy={y(d.pitchY)} r={kind === 'wicket' ? 6.5 : 4.6} fill={KIND[kind]} stroke={kind === 'four' ? '#0f241c' : '#fff'} strokeWidth="1.2" style={{ cursor: 'pointer' }} onClick={() => showAgain(d)}><title>{`${d.bowler} to ${d.striker}, ${label}. Click to replay.`}</title></circle>; })}
+          return <circle key={d.seq} cx={x(d.leftHanded ? -d.pitchX : d.pitchX)} cy={y(d.pitchY)} r={kind === 'wicket' ? 6.5 : 4.6} fill={KIND[kind]} stroke={kind === 'four' ? '#17120e' : '#fff'} strokeWidth="1.2" style={{ cursor: 'pointer' }} onClick={() => showAgain(d)}><title>{`${d.bowler} to ${d.striker}, ${label}. Click to replay.`}</title></circle>; })}
       </svg>
       <div className="legend" style={{ justifyContent: 'center', marginTop: 14 }}>{([['wicket', 'Wicket'], ['six', 'Six'], ['four', 'Four'], ['run', 'Runs'], ['dot', 'Dot']] as const).map(([k, t]) => <span key={k}><i className="o" style={{ '--c': KIND[k] } as React.CSSProperties} />{t}</span>)}</div>
     </figure>

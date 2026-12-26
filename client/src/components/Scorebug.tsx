@@ -9,7 +9,7 @@ export function Scorebug() {
   if (!s) {
     return (
       <div className="bug-grid" aria-busy="true" aria-label="Loading the score">
-        <div style={{ background: 'var(--pine)', color: '#fff', minHeight: 96 }}><span className="fig" style={{ fontSize: '2rem' }}>Finding the score</span></div>
+        <div style={{ minHeight: 96 }}><span className="fig" style={{ fontSize: '2rem' }}>Finding the score</span></div>
         <div><span className="skel" style={{ height: 20, marginBottom: 8 }} /><span className="skel" style={{ height: 20 }} /></div>
         <div><span className="skel" style={{ height: 20 }} /></div>
         <div className="ovr"><span className="skel" style={{ height: 34 }} /></div>
@@ -24,7 +24,7 @@ export function Scorebug() {
     <div className="bug-grid">
       <div className={`total ${s.battingTeam}`}>
         <span className="hide-s"><Crest team={s.battingTeam} size={52} /></span>
-        <span className="score fig"><Roll value={s.runs} />/<Roll value={s.wickets} /></span>
+        <span className="score fig plates"><Roll value={s.runs} />/<Roll value={s.wickets} /></span>
         <span className="meta"><b>{TEAMS[s.battingTeam].short}</b><span className="tnum">{s.overs} overs</span></span>
       </div>
       <div className="bats">

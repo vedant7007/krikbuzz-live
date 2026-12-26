@@ -12,15 +12,16 @@ const Ball = memo(function Ball({ d, fresh, out }: { d: Delivery; fresh: boolean
   const big = kind === 'four' || kind === 'six';
   const detail = `${surname(d.bowler)} to ${surname(d.striker)}, ${Math.round(d.speedKph)} kph${d.shot && !d.wicket ? `, ${d.shot}` : ''}`;
   return (
-    <li className={`ball${big || d.wicket ? ' big' : ''}${d.wicket ? ' wkt on-dark' : ''}${fresh ? ' enter' : ''}`}>
+    <li className={`ball${big || d.wicket ? ` big ${kind}` : ''}${d.wicket ? ' wkt on-dark' : ''}${fresh ? ' enter' : ''}`}>
       <span className="no fig">{d.over}.{d.ball}</span>
       <Token label={label} kind={kind} />
       <div>
+        {(big || d.wicket) && <span className="shout">{d.wicket ? 'Out!' : big && kind === 'six' ? 'Six!' : 'Four!'}</span>}
         {d.commentary ? <p className="txt">{d.commentary}</p> : <span className="writing" role="img" aria-label="Commentary on its way"><i /><i /><i /></span>}
         {out && <p className="out">{out}</p>}
-        <p className="sub">{detail}</p>
+        {(big || d.wicket) && <p className="sub">{detail}</p>}
       </div>
-      <button className="again" onClick={() => showAgain(d)} aria-label={`Replay ball ${d.over}.${d.ball}`} title="Replay on the ground"><Icon name="replay" /></button>
+      <button className="again" onClick={() => showAgain(d)} aria-label={`Replay ball ${d.over}.${d.ball}`} title={`${detail}. See it again.`}><Icon name="replay" /></button>
     </li>
   );
 });

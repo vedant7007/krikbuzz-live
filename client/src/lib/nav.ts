@@ -1,3 +1,3 @@
 export const NAV = [
-  ['/', 'Live match'], ['/scorecard', 'Scorecard'], ['/predictions', 'Predictions'], ['/results', 'Results'], ['/how-it-works', 'How it works'],
+  ['/match', 'Watch live'], ['/scorecard', 'Scorecard'], ['/predictions', 'Guess the over'], ['/results', 'Past matches'], ['/#new', 'New to cricket?'],
 ] as const;

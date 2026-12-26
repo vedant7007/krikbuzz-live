@@ -35,7 +35,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
       const r = await run();
       store.setUser(r.user);
       toast(`${hello}, ${r.user!.name}`);
-      router.push('/');
+      router.push('/match');
     } catch (err) {
       const x = err as ApiError;
       setErrors(x.status === 409 ? { email: 'That email already has an account. Log in instead.' } : { form: x.status === 401 ? 'That email and password do not match an account.' : x.message });
@@ -64,7 +64,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
     <div className="auth">
       <div className="form"><div>
         <h1>{signup ? 'Create your account' : 'Log in'}</h1>
-        <p className="lede" style={{ marginTop: 10, fontSize: '1.0625rem' }}>{signup ? 'Call overs, join the chat and ask the match anything.' : 'Your points and calls are where you left them.'}</p>
+        <p className="lede" style={{ marginTop: 10, fontSize: '1.0625rem' }}>{signup ? 'It is free. You need one to guess overs, win points, chat and ask questions. Watching needs nothing.' : 'Your points and guesses are where you left them.'}</p>
         <form ref={form} onSubmit={submit} noValidate>
           {errors.form && <p className="notice" role="alert">{errors.form}</p>}
           {signup && input('name', 'Name', { autoComplete: 'nickname', maxLength: 40 }, 'Shown in chat and on the leaderboard.')}
@@ -85,14 +85,13 @@ function Aside() {
   const s = useLive(l => l.state?.score);
   const line = useLive(l => l.state?.deliveries.findLast(d => d.commentary)?.commentary);
   return (
-    <aside className="aside on-dark" aria-label="Live score">
-      <div className="stripes" />
+    <aside className="aside" aria-label="Live score">
       <p className="xtra" style={{ fontSize: '1.125rem' }}>{s ? `${TEAMS[s.battingTeam].name} are batting` : 'Finding the score'}</p>
       <div>
-        <div className="big fig">{s ? <><Roll value={s.runs} />/<Roll value={s.wickets} /></> : '0/0'}</div>
+        <div className="big fig plates">{s ? <><Roll value={s.runs} />/<Roll value={s.wickets} /></> : '0/0'}</div>
         <p style={{ marginTop: 18, fontSize: '1.25rem' }}>{s ? `${s.overs} overs${s.need !== null && s.need > 0 ? `, need ${s.need} from ${s.ballsLeft} balls` : `, ${s.runRate.toFixed(2)} an over`}` : ''}</p>
       </div>
-      <p className="xtra" style={{ minHeight: '3.2em', fontSize: '1.125rem', maxWidth: '46ch', color: 'var(--on-pine-2)' }}>{line}</p>
+      <p className="xtra" style={{ minHeight: '3.2em', fontSize: '1.125rem', maxWidth: '46ch' }}>{line}</p>
     </aside>
   );
 }

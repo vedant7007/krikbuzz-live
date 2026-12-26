@@ -136,14 +136,15 @@ export function Stage() {
             </>}
             <button className="tool" aria-pressed={sound} aria-label="Match sound" onClick={() => { setSound(!sound); setSoundOn(!sound); }}><Icon name={sound ? 'sound' : 'mute'} /></button>
             <ShareButton />
+            <button className="tool" onClick={() => dispatchEvent(new Event('kb-tour'))} aria-label="What is all this? Take the tour" title="What is all this?"><Icon name="help" /></button>
           </div>
         </div>
       </div>
       {again && <div className="replay-flag" role="status">Replay: {again.over}.{again.ball}, {surname(again.bowler)} to {surname(again.striker)}</div>}
       {call && d && (
         <div className="callout" key={event!.id} aria-hidden="true"
-          style={{ '--call': call === 'wicket' ? 'var(--cherry)' : call === 'six' ? 'var(--plum)' : 'var(--four)', '--on-call': call === 'four' ? '#2a1a00' : '#fff' } as React.CSSProperties}>
-          <span>{call === 'wicket' ? 'Out' : call === 'six' ? 'Six' : 'Four'}</span>
+          style={{ '--call': call === 'wicket' ? 'var(--cherry)' : call === 'six' ? 'var(--plum)' : 'var(--four)', '--on-call': call === 'four' ? '#17120e' : '#fff' } as React.CSSProperties}>
+          <span>{call === 'wicket' ? 'Out!' : call === 'six' ? 'Six!' : 'Four!'}</span>
           <small><b>{call === 'wicket' ? `${d.dismissed}, ${howOut(d)}` : `${d.striker}, ${d.shot}`}</b></small>
         </div>
       )}

@@ -34,7 +34,7 @@ export function Talk() {
   );
 }
 
-const Gate = ({ what }: { what: string }) => <p className="hint" style={{ padding: '8px 4px' }}><Link href="/login"><b>Log in</b></Link> or <Link href="/signup"><b>create an account</b></Link> to {what}.</p>;
+const Gate = ({ what }: { what: string }) => <p className="hint" style={{ padding: '8px 4px' }}><Link href="/signup"><b>Make a free account</b></Link> to {what}, or <Link href="/login"><b>log in</b></Link>.</p>;
 
 function Chat() {
   const chat = useLive(l => l.state?.chat);
@@ -67,8 +67,7 @@ function Chat() {
         {!chat?.length && <p className="empty">Nobody has said anything yet. Who is winning this?</p>}
         {chat?.map(m => (
           <div className="msg" key={m.id}>
-            <span className="avatar" aria-hidden="true">{m.name[0]?.toUpperCase()}</span>
-            <div><b>{m.name}</b><time dateTime={m.at}>{new Date(m.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</time><div>{m.text}</div></div>
+            <b>{m.name}</b><time dateTime={m.at}>{new Date(m.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</time><div>{m.text}</div>
           </div>
         ))}
       </div>

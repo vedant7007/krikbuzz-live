@@ -38,20 +38,20 @@ export function Predict() {
       store.addPrediction(prediction);
     } catch (e) {
       const err = e as ApiError;
-      setError(err.code === 'over_started' ? 'That over has just started. Call the next one.' : err.status === 401 ? 'Your session ended. Log in again to call an over.' : err.message);
+      setError(err.code === 'over_started' ? 'That over has just started. Try the next one.' : err.status === 401 ? 'Your session ended. Log in again to guess.' : err.message);
       if (err.status === 401) store.setUser(null);
       if (err.status === 409) void store.refreshPredictions();
     } finally { setBusy(null); }
   };
 
   return (
-    <section className="predict on-dark" id="predict" aria-labelledby="predict-h">
+    <section className="predict" id="predict" aria-labelledby="predict-h">
       <div className="lock" aria-hidden="true"><span style={{ width: next ? `${(next.ballsUntil / 6) * 100}%` : 0 }} /></div>
       <div className="in">
-        <h2 id="predict-h">{next ? <>Runs in over {next.over + 1}?</> : 'Last over of the match'}</h2>
+        <h2 id="predict-h">{next ? <>How many in over {next.over + 1}?</> : 'Last over of the match'}</h2>
         {next ? (
           <>
-            <p className="note" style={{ marginTop: 6 }}>{next.ballsUntil ? `Locks in ${plural(next.ballsUntil, 'ball')}` : 'Locks on the next ball'}. 10 points for the right call, 3 for next door.</p>
+            <p className="note" style={{ marginTop: 6 }}>Guess the runs before it starts. {next.ballsUntil ? `You have ${plural(next.ballsUntil, 'ball')} left` : 'It starts with the next ball'}. Right is 10 points, one box off is 3.</p>
             <div className="buckets">
               {BUCKETS.map(([id, label]) => (
                 <button key={id} className="bucket" aria-pressed={made?.bucket === id || busy === id} disabled={!user || !!made || !!busy} onClick={() => void pick(id)}>
@@ -59,13 +59,13 @@ export function Predict() {
                 </button>
               ))}
             </div>
-            {user === null && <p className="note"><Link href="/login">Log in</Link> or <Link href="/signup">create an account</Link> to make a call.</p>}
-            {made && <p className="note" role="status">You called {made.bucket.replace('-', ' to ')}. Scored when the over ends.</p>}
+            {user === null && <p className="note"><Link href="/signup">Make a free account</Link> to play, or <Link href="/login">log in</Link>.</p>}
+            {made && <p className="note" role="status">You said {made.bucket.replace('-', ' to ')}. We will count it up when the over ends.</p>}
           </>
-        ) : <p className="note" style={{ marginTop: 6 }}>Calls open again as soon as the next match starts.</p>}
-        {error && <p className="note" role="alert" style={{ color: '#ffc2cb' }}>{error}</p>}
+        ) : <p className="note" style={{ marginTop: 6 }}>You can guess again as soon as the next match starts.</p>}
+        {error && <p className="note bad" role="alert">{error}</p>}
         {recent.length > 0 && (
-          <ul className="calls" aria-label="Your recent calls">
+          <ul className="calls" aria-label="Your recent guesses">
             {recent.map(p => (
               <li key={`${p.innings}-${p.over}`}><span>Over {p.over + 1}: you said {p.bucket.replace('-', ' to ')}{p.overRuns !== null && `, it went for ${p.overRuns}`}</span>
                 <span className={`pts tnum${p.points === 10 ? ' hit' : ''}`}>{p.settled ? `+${p.points ?? 0}` : 'Waiting'}</span></li>

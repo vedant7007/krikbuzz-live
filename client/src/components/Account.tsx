@@ -13,24 +13,27 @@ export function Account() {
   const board = useLive(l => l.state?.leaderboard);
   const router = useRouter();
   if (user === undefined) return <div className="skel" style={{ height: 320 }} />;
-  if (!user) return <><h1>You are not logged in</h1><p className="lede">Log in to see your points, your calls and your wicket alerts.</p><p style={{ marginTop: 24, display: 'flex', gap: 10 }}><Link className="btn" href="/login">Log in</Link><Link className="btn line" href="/signup">Create account</Link></p></>;
+  if (!user) return <><h1>You are not logged in</h1><p className="lede">Log in to see your points, your guesses and your wicket alerts.</p><p style={{ marginTop: 24, display: 'flex', gap: 10 }}><Link className="btn" href="/login">Log in</Link><Link className="btn line" href="/signup">Create account</Link></p></>;
   const me = board?.find(r => r.userId === user.id);
   const logout = async () => { try { await api.logout(); } finally { store.setUser(null); toast('You are logged out'); router.push('/'); } };
+  const everywhere = async () => {
+    try { await api.logoutEverywhere(); store.setUser(null); toast('Logged out on every device'); router.push('/'); } catch (e) { toast((e as Error).message); }
+  };
   return (
     <>
       <h1>{user.name}</h1>
       <p className="lede">{user.email}{user.role === 'admin' && ', match admin'}</p>
       <dl className="facts">
         <div><dt>Points</dt><dd className="fig">{me?.points ?? 0}</dd></div><div><dt>Rank</dt><dd className="fig">{me?.rank ?? 'None yet'}</dd></div>
-        <div><dt>Calls made</dt><dd className="fig">{me?.predictions ?? mine.length}</dd></div><div><dt>Spot on</dt><dd className="fig">{me?.exact ?? 0}</dd></div>
+        <div><dt>Guesses</dt><dd className="fig">{me?.predictions ?? mine.length}</dd></div><div><dt>Spot on</dt><dd className="fig">{me?.exact ?? 0}</dd></div>
       </dl>
       <div className="two">
-        <section><h2>Your recent calls</h2>
+        <section><h2>Your recent guesses</h2>
           {mine.length ? <div className="scroll"><table className="tbl"><thead><tr><th scope="col">Over</th><th scope="col">You said</th><th scope="col">It went for</th><th scope="col">Points</th></tr></thead>
             <tbody>{[...mine].reverse().slice(0, 20).map(p => <tr key={`${p.game}-${p.innings}-${p.over}`}><td>Match {p.game}, innings {p.innings}, over {p.over + 1}</td><td>{p.bucket.replace('-', ' to ')}</td><td>{p.overRuns ?? 'Waiting'}</td><td className="k">{p.points ?? ''}</td></tr>)}</tbody></table></div>
-            : <p className="lede">No calls in this match yet. <Link href="/#predict">Call the next over</Link>.</p>}
+            : <p className="lede">No guesses in this match yet. <Link href="/match#predict">Guess the next over</Link>.</p>}
         </section>
-        <div className="stack" style={{ gap: 20 }}><Alerts />{user.role === 'admin' && <Admin />}<div className="tile"><h3>Leave</h3><div className="row"><button className="btn line" onClick={() => void logout()}>Log out</button></div></div></div>
+        <div className="stack" style={{ gap: 20 }}><Alerts />{user.role === 'admin' && <Admin />}<div className="tile"><h3>Leave</h3><p className="muted">Used a shared computer? Log out everywhere and every other device is signed out too.</p><div className="row"><button className="btn line" onClick={() => void logout()}>Log out</button><button className="btn line" onClick={() => void everywhere()}>Log out everywhere</button></div></div></div>
       </div>
     </>
   );

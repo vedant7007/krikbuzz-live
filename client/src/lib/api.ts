@@ -43,6 +43,7 @@ export const api = {
   login: (body: { email: string; password: string }) => call<{ user: User }>('/auth/login', { method: 'POST', body }),
   signup: (body: { email: string; password: string; name: string }) => call<{ user: User }>('/auth/signup', { method: 'POST', body }),
   logout: () => call<unknown>('/auth/logout', { method: 'POST', body: {} }),
+  logoutEverywhere: () => call<unknown>('/auth/logout-everywhere', { method: 'POST', body: {} }),
 
   myPredictions: () => call<{ predictions: Prediction[] }>(`${match}/predictions/me`),
   predict: (body: { innings: number; over: number; bucket: Bucket }) => call<{ prediction: Prediction }>(`${match}/predictions`, { method: 'POST', body }),
