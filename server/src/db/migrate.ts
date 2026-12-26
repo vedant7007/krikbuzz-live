@@ -93,6 +93,8 @@ VALUES ('demo', 'India', 'Australia', 'Wankhede Stadium, Mumbai', 'T20', 'live')
 ON CONFLICT (id) DO NOTHING;
 `;
 
+// When run directly (npm run db:migrate), close the pool after migration.
+// When imported by the server, just export the SQL string.
 async function migrate() {
   console.log('Running migrations...');
   try {
@@ -101,11 +103,12 @@ async function migrate() {
   } catch (err) {
     console.error('Migration failed:', err);
     throw err;
-  } finally {
-    await pool.end();
   }
 }
 
-migrate();
+// Only auto-run if this file is the entry point
+if (require.main === module) {
+  migrate().then(() => pool.end()).catch(() => process.exit(1));
+}
 
 export default migration;

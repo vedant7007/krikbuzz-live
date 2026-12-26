@@ -2,30 +2,36 @@ import Redis from 'ioredis';
 import dotenv from 'dotenv';
 dotenv.config();
 
-const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
+const redisUrl = process.env.REDIS_URL;
+const hasRedis = !!redisUrl && redisUrl.length > 0;
 
-// Publisher instance
-export const redisPub = new Redis(redisUrl, {
-  maxRetriesPerRequest: 3,
-  retryStrategy: (times) => Math.min(times * 100, 3000),
-  lazyConnect: true,
-});
+function createRedisClient(name: string): Redis {
+  if (!hasRedis) {
+    // Create a dummy client that won't connect
+    const client = new Redis({ lazyConnect: true, maxRetriesPerRequest: 0, retryStrategy: () => null });
+    client.on('error', () => {}); // Suppress errors
+    return client;
+  }
+  const client = new Redis(redisUrl!, {
+    maxRetriesPerRequest: 3,
+    retryStrategy: (times) => Math.min(times * 100, 3000),
+    lazyConnect: true,
+  });
+  client.on('error', (err) => {
+    console.warn(`Redis ${name} error:`, err.message);
+  });
+  return client;
+}
 
-// Subscriber instance (separate connection required for pub/sub)
-export const redisSub = new Redis(redisUrl, {
-  maxRetriesPerRequest: 3,
-  retryStrategy: (times) => Math.min(times * 100, 3000),
-  lazyConnect: true,
-});
-
-// General purpose instance for caching/rate limiting
-export const redis = new Redis(redisUrl, {
-  maxRetriesPerRequest: 3,
-  retryStrategy: (times) => Math.min(times * 100, 3000),
-  lazyConnect: true,
-});
+export const redisPub = createRedisClient('pub');
+export const redisSub = createRedisClient('sub');
+export const redis = createRedisClient('cache');
 
 export async function connectRedis() {
+  if (!hasRedis) {
+    console.log('No REDIS_URL configured, running without Redis (single-instance mode)');
+    return;
+  }
   try {
     await Promise.all([redisPub.connect(), redisSub.connect(), redis.connect()]);
     console.log('Redis connected (pub + sub + cache)');
