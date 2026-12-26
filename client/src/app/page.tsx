@@ -7,6 +7,8 @@ import PredictionPanel from '@/components/PredictionPanel';
 import FanChat from '@/components/FanChat';
 import AskMatch from '@/components/AskMatch';
 import AuthModal from '@/components/AuthModal';
+import ManhattanChart from '@/components/ManhattanChart';
+import ScorecardDetail from '@/components/ScorecardDetail';
 import { useMatchWebSocket, Ball, Scorecard, ChatMessage } from '@/hooks/useMatchWebSocket';
 import { getLeaderboard, getMyPredictions, getCurrentUser, isLoggedIn, logout } from '@/lib/api';
 
@@ -14,7 +16,7 @@ const MATCH_ID = 'demo';
 const TEAM1 = 'India';
 const TEAM2 = 'Australia';
 
-type Tab = 'live' | 'predictions' | 'chat' | 'ask';
+type Tab = 'live' | 'scorecard' | 'predictions' | 'chat' | 'ask';
 
 export default function Home() {
   const [tab, setTab] = useState<Tab>('live');
@@ -121,6 +123,7 @@ export default function Home() {
 
   const tabs: { id: Tab; label: string; icon: string }[] = [
     { id: 'live', label: 'Live', icon: '🏏' },
+    { id: 'scorecard', label: 'Card', icon: '📊' },
     { id: 'predictions', label: 'Predict', icon: '🎯' },
     { id: 'chat', label: 'Chat', icon: '💬' },
     { id: 'ask', label: 'Ask AI', icon: '🤖' },
@@ -178,7 +181,16 @@ export default function Home() {
           </div>
         )}
 
-        {tab === 'live' && <BallFeed balls={balls} commentaries={commentaries} />}
+        {tab === 'live' && (
+          <>
+            <ManhattanChart balls={balls} currentInnings={scorecard?.innings || 1} />
+            <BallFeed balls={balls} commentaries={commentaries} />
+          </>
+        )}
+
+        {tab === 'scorecard' && (
+          <ScorecardDetail balls={balls} team1={TEAM1} team2={TEAM2} />
+        )}
         {tab === 'predictions' && (
           <PredictionPanel
             matchId={MATCH_ID}
