@@ -36,9 +36,18 @@ export class Asker {
 
 const CLAIM = /\b(the only|only (one|over|bowler|batter)|first time|record|ever|always|because|that matters|matters|which means|shows that|big effect|crucial|key|turning point)\b/i;
 
-/** The number check cannot see a wrong opinion ("the only big over"), so sentences that judge or explain are dropped. */
+const REASON = /,?\s+(because|which|so|as|meaning|making|and (it|that|this))\b.*$/i;
+
+/**
+ * The number check cannot see a wrong opinion ("the only big over"). A sentence that judges or
+ * explains keeps its factual first half if that stands alone, and is dropped otherwise.
+ */
 export function withoutClaims(text: string): string {
-  return text.split(/(?<=[.!?])\s+/).filter((s) => !CLAIM.test(s)).join(' ');
+  return text.split(/(?<=[.!?])\s+/).map((s) => {
+    if (!CLAIM.test(s)) return s;
+    const fact = s.replace(REASON, '').replace(/[.!?]$/, '');
+    return fact.split(' ').length >= 5 && !CLAIM.test(fact) ? `${fact}.` : '';
+  }).filter(Boolean).join(' ');
 }
 
 /** Every number must come from the facts. A number from the question may be repeated only to deny it. */

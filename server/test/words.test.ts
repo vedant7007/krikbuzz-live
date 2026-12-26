@@ -116,6 +116,7 @@ describe('ask', () => {
   it('drops opinions the number check cannot see', () => {
     expect(withoutClaims('Khot conceded 19 runs in his over. That matters because it was the only big over.')).toBe('Khot conceded 19 runs in his over.');
     expect(withoutClaims('It was the turning point.')).toBe('');
+    expect(withoutClaims('Khot has gone for 19 in his over, which matters because the chase is close.')).toBe('Khot has gone for 19 in his over.');
   });
   it('writes three grounded highlights', () => {
     const card = cardOf(m.state.innings[0]);

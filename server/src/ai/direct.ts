@@ -14,7 +14,7 @@ last latest lead leader leaderboard leaders leading leaks left leg like lost mad
 par partner partners partnership per plays playing player players please points position prediction predictions predictor previous rahe raha rahi rate rates ratio remain remaining required requires result right run runs runrate rr rrr
 sa sabse said say score scored scorecard scorer scorers scores scoring second see she should show side since six sixes sixer sixers so some spell stand stands standing standings state status still strike striker summary
 take taken takes target team teams tell than thank thanks that the their them then there these they this till tie to today together ton top took total two up us use venue vs v versus was wala we were what whats when where which who whos whose
-wicket wickets wide wides will win winner winning wins with won yet you ground stadium place being held played comets tides golconda konkan gol kon runout lbw stumped caught rn rpo sr econ`.split(/\s+/));
+wicket wickets wide wides will win winner winning wins with won yet you ground stadium place being held played comets tides golconda konkan gol kon runout lbw stumped caught rn rpo sr econ expensive economical`.split(/\s+/));
 
 const NUMBER_WORDS: Record<string, number> = { first: 1, second: 2, third: 3, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const s = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -125,6 +125,11 @@ export function directAnswer(question: string, f: Facts): string | null {
     const key = has(/ sixes /) ? 'sixes' as const : 'fours' as const;
     const b = [...allBat].sort((x, y) => y[key] - x[key])[0];
     return b?.[key] ? `${b.name} has hit the most ${key}: ${b[key]}.` : `Nobody has hit a ${key === 'sixes' ? 'six' : 'four'} yet.`;
+  }
+  if (has(/ (expensive|economical) /) && !named.length) {
+    const dear = has(/ expensive /);
+    const b = [...allBowl].filter((x) => Number(x.overs) >= 1).sort((x, y) => (dear ? y.economy - x.economy : x.economy - y.economy))[0];
+    return b ? `${b.name} has been the ${dear ? 'most expensive' : 'most economical'}: ${b.wickets}/${b.runs} in ${b.overs} overs, ${b.economy} an over.` : 'Nobody has bowled a full over yet.';
   }
   if (has(/ (best|top|leading|most|highest|sabse) .*(bowler|bowling|wickets?|figures|economy) /)) {
     const b = [...allBowl].sort((x, y) => y.wickets - x.wickets || x.runs - y.runs)[0];
