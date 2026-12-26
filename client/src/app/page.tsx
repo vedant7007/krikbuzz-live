@@ -10,6 +10,7 @@ import AuthModal from '@/components/AuthModal';
 import ManhattanChart from '@/components/ManhattanChart';
 import ScorecardDetail from '@/components/ScorecardDetail';
 import VoiceAsk from '@/components/VoiceAsk';
+import PartnershipTracker from '@/components/PartnershipTracker';
 import { useMatchWebSocket, Ball, Scorecard, ChatMessage } from '@/hooks/useMatchWebSocket';
 import { getLeaderboard, getMyPredictions, getCurrentUser, isLoggedIn, logout } from '@/lib/api';
 
@@ -190,7 +191,10 @@ export default function Home() {
         )}
 
         {tab === 'scorecard' && (
-          <ScorecardDetail balls={balls} team1={TEAM1} team2={TEAM2} />
+          <>
+            <ScorecardDetail balls={balls} team1={TEAM1} team2={TEAM2} />
+            <PartnershipTracker balls={balls} currentInnings={scorecard?.innings || 1} />
+          </>
         )}
         {tab === 'predictions' && (
           <PredictionPanel

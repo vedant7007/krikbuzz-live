@@ -13,6 +13,7 @@ import matchRoutes from './routes/matches';
 import predictionRoutes from './routes/predictions';
 import chatRoutes from './routes/chat';
 import askRoutes from './routes/ask';
+import healthRoutes from './routes/health';
 
 dotenv.config();
 
@@ -27,12 +28,8 @@ app.use(cors({
 }));
 app.use(express.json({ limit: '1mb' }));
 
-// Health check
-app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok' });
-});
-
 // Routes
+app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/matches', matchRoutes);
 app.use('/api/matches', predictionRoutes);
