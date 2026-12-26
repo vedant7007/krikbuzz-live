@@ -13,6 +13,7 @@ import VoiceAsk from '@/components/VoiceAsk';
 import PartnershipTracker from '@/components/PartnershipTracker';
 import { useMatchWebSocket, Ball, Scorecard, ChatMessage } from '@/hooks/useMatchWebSocket';
 import { getLeaderboard, getMyPredictions, getCurrentUser, isLoggedIn, logout } from '@/lib/api';
+import { useSoundEffects } from '@/hooks/useSoundEffects';
 
 const MATCH_ID = 'demo';
 const TEAM1 = 'India';
@@ -34,6 +35,8 @@ export default function Home() {
   const [inningsSummary, setInningsSummary] = useState<string | null>(null);
   const [notification, setNotification] = useState<string | null>(null);
   const notificationTimer = useRef<NodeJS.Timeout>(undefined);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const { playFour, playSix, playWicket, playDot } = useSoundEffects();
 
   const showNotification = useCallback((text: string) => {
     setNotification(text);
@@ -69,9 +72,18 @@ export default function Home() {
       });
       if (ball.scorecard) setScorecard(ball.scorecard);
       if (!replay) {
-        if (ball.is_wicket) showNotification(`WICKET! ${ball.batsman} is out ${ball.wicket_type}!`);
-        else if (ball.runs === 6) showNotification(`SIX! ${ball.batsman} smashes it!`);
-        else if (ball.runs === 4) showNotification(`FOUR! ${ball.batsman} finds the boundary!`);
+        if (ball.is_wicket) {
+          showNotification(`WICKET! ${ball.batsman} is out ${ball.wicket_type}!`);
+          if (soundEnabled) playWicket();
+        } else if (ball.runs === 6) {
+          showNotification(`SIX! ${ball.batsman} smashes it!`);
+          if (soundEnabled) playSix();
+        } else if (ball.runs === 4) {
+          showNotification(`FOUR! ${ball.batsman} finds the boundary!`);
+          if (soundEnabled) playFour();
+        } else if (ball.runs === 0 && !ball.extra_type) {
+          if (soundEnabled) playDot();
+        }
       }
     }, [showNotification]),
 
@@ -143,6 +155,9 @@ export default function Home() {
             </span>
           </div>
           <div className="flex items-center gap-2">
+            <button onClick={() => setSoundEnabled(!soundEnabled)} className="text-sm" title={soundEnabled ? 'Mute' : 'Unmute'}>
+              {soundEnabled ? '🔊' : '🔇'}
+            </button>
             <div className="flex items-center gap-1">
               <span className={`w-2 h-2 rounded-full ${connected ? 'bg-green-500' : 'bg-red-500'}`} />
               <span className="text-xs text-gray-500">
