@@ -1,127 +1,57 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
-const WS_URL = process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:4000';
+import type { Bucket, ChatMessage, EngineStatus, GameResult, LeaderRow, MatchState, Prediction, User } from './types';
 
-function getToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  return localStorage.getItem('krikbuzz_token');
-}
+export const MATCH_ID = 'demo';
 
-function getHeaders(): HeadersInit {
-  const headers: HeadersInit = { 'Content-Type': 'application/json' };
-  const token = getToken();
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-  return headers;
-}
-
-async function fetchAPI<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: { ...getHeaders(), ...options?.headers },
-  });
-
-  if (!res.ok) {
-    const error = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(error.error || `HTTP ${res.status}`);
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public code?: string, public retryAfter?: number) {
+    super(message);
   }
-
-  return res.json();
 }
 
-// Auth
-export async function signup(email: string, password: string, name: string) {
-  const data = await fetchAPI<{ token: string; user: any }>('/api/auth/signup', {
-    method: 'POST',
-    body: JSON.stringify({ email, password, name }),
-  });
-  localStorage.setItem('krikbuzz_token', data.token);
-  localStorage.setItem('krikbuzz_user', JSON.stringify(data.user));
-  return data;
+/** The session lives in an httpOnly cookie, so no token is ever readable by page scripts. */
+async function call<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method: init.method ?? 'GET',
+      credentials: 'same-origin',
+      headers: init.body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      signal: init.signal,
+    });
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e;
+    throw new ApiError(0, 'No connection to the match server. Check your internet and try again.');
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const message = typeof data?.error === 'string' ? data.error : 'The match server could not handle that. Try again in a moment.';
+    throw new ApiError(res.status, message, data?.code, Number(res.headers.get('Retry-After')) || undefined);
+  }
+  return data as T;
 }
 
-export async function login(email: string, password: string) {
-  const data = await fetchAPI<{ token: string; user: any }>('/api/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email, password }),
-  });
-  localStorage.setItem('krikbuzz_token', data.token);
-  localStorage.setItem('krikbuzz_user', JSON.stringify(data.user));
-  return data;
-}
+const match = `/matches/${MATCH_ID}`;
 
-export function logout() {
-  localStorage.removeItem('krikbuzz_token');
-  localStorage.removeItem('krikbuzz_user');
-}
+export const api = {
+  state: (signal?: AbortSignal) => call<MatchState>(`${match}/state`, { signal }),
+  games: () => call<{ games: GameResult[] }>(`${match}/games`),
+  leaderboard: (scope: 'all' | 'game') => call<{ leaderboard: LeaderRow[] }>(`${match}/leaderboard?scope=${scope}`),
+  status: () => call<EngineStatus>('/status'),
 
-export function getCurrentUser() {
-  if (typeof window === 'undefined') return null;
-  const user = localStorage.getItem('krikbuzz_user');
-  return user ? JSON.parse(user) : null;
-}
+  me: () => call<{ user: User }>('/auth/me'),
+  login: (body: { email: string; password: string }) => call<{ user: User }>('/auth/login', { method: 'POST', body }),
+  signup: (body: { email: string; password: string; name: string }) => call<{ user: User }>('/auth/signup', { method: 'POST', body }),
+  logout: () => call<unknown>('/auth/logout', { method: 'POST', body: {} }),
 
-export function isLoggedIn(): boolean {
-  return !!getToken();
-}
+  myPredictions: () => call<{ predictions: Prediction[] }>(`${match}/predictions/me`),
+  predict: (body: { innings: number; over: number; bucket: Bucket }) => call<{ prediction: Prediction }>(`${match}/predictions`, { method: 'POST', body }),
+  chat: (text: string) => call<{ message: ChatMessage }>(`${match}/chat`, { method: 'POST', body: { text } }),
+  ask: (question: string) => call<{ answer: string; source: 'data' | 'ai' | 'refusal' }>(`${match}/ask`, { method: 'POST', body: { question } }),
+  simulate: (outcome?: string) => call<unknown>(`${match}/simulate`, { method: 'POST', body: outcome ? { outcome } : {} }),
 
-// Matches
-export async function getMatches() {
-  return fetchAPI<{ matches: any[] }>('/api/matches');
-}
-
-export async function getMatch(id: string) {
-  return fetchAPI<{ match: any; scorecard: any[] }>(`/api/matches/${id}`);
-}
-
-export async function getBalls(matchId: string, since: number = 0) {
-  return fetchAPI<{ balls: any[] }>(`/api/matches/${matchId}/balls?since=${since}`);
-}
-
-export async function getScorecard(matchId: string) {
-  return fetchAPI<any>(`/api/matches/${matchId}/scorecard`);
-}
-
-export async function getLeaderboard(matchId: string) {
-  return fetchAPI<{ leaderboard: any[] }>(`/api/matches/${matchId}/leaderboard`);
-}
-
-// Predictions
-export async function makePrediction(matchId: string, innings: number, over: number, bucket: string) {
-  return fetchAPI<{ prediction: any }>(`/api/matches/${matchId}/predictions`, {
-    method: 'POST',
-    body: JSON.stringify({ innings, over, bucket }),
-  });
-}
-
-export async function getMyPredictions(matchId: string) {
-  return fetchAPI<{ predictions: any[] }>(`/api/matches/${matchId}/predictions/my`);
-}
-
-// Chat
-export async function sendChatMessage(matchId: string, text: string) {
-  return fetchAPI<{ message: any }>(`/api/matches/${matchId}/chat`, {
-    method: 'POST',
-    body: JSON.stringify({ text }),
-  });
-}
-
-export async function getChatMessages(matchId: string, limit: number = 50) {
-  return fetchAPI<{ messages: any[] }>(`/api/matches/${matchId}/chat?limit=${limit}`);
-}
-
-// Ask the Match
-export async function askTheMatch(matchId: string, question: string) {
-  return fetchAPI<{ answer: string }>(`/api/matches/${matchId}/ask`, {
-    method: 'POST',
-    body: JSON.stringify({ question }),
-  });
-}
-
-// WebSocket connection
-export function createWebSocket(matchId: string, since: number = 0): WebSocket {
-  const token = getToken();
-  let url = `${WS_URL}/ws?matchId=${matchId}&since=${since}`;
-  if (token) url += `&token=${token}`;
-  return new WebSocket(url);
-}
-
-export { API_URL, WS_URL };
+  pushKey: () => call<{ key: string }>('/push/key'),
+  pushSubscribe: (subscription: PushSubscriptionJSON) => call<unknown>('/push/subscribe', { method: 'POST', body: { subscription } }),
+  pushUnsubscribe: (endpoint: string) => call<unknown>('/push/subscribe', { method: 'DELETE', body: { endpoint } }),
+  pushTest: (endpoint: string) => call<unknown>('/push/test', { method: 'POST', body: { endpoint } }),
+};
