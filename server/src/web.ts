@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import { existsSync, readFileSync, statSync } from 'fs';
+import { existsSync, readdirSync, readFileSync } from 'fs';
 import path from 'path';
 import express, { type Request, type Response, type Router } from 'express';
 import { config } from './config';
@@ -8,37 +8,40 @@ import { config } from './config';
  * Serves the exported web client. Pages carry the current match state inside them, so the
  * first paint shows the real score without waiting for a second request.
  */
-interface Page { mtime: number; before: string; after: string; scripts: string[] }
-const pages = new Map<string, Page>();
+interface Page { before: string; after: string; scripts: string[] }
 
-function loadPage(file: string): Page | null {
-  let mtime: number;
-  try { mtime = statSync(file).mtimeMs; } catch { return null; }
-  const known = pages.get(file);
-  if (known?.mtime === mtime) return known;
-  const html = readFileSync(file, 'utf8');
-  const end = html.lastIndexOf('</body>');
-  // Next writes small inline scripts into each page. The policy allows exactly those, by hash.
-  const scripts = [...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
-  const page = { mtime, before: end < 0 ? html : html.slice(0, end), after: end < 0 ? '' : html.slice(end), scripts: [...new Set(scripts)] };
-  pages.set(file, page);
-  return page;
+/** Every page is read once, at start. After that a visit touches no files, and no address can reach one that is not in this list. */
+function loadPages(root: string): Map<string, Page> {
+  const pages = new Map<string, Page>();
+  if (!existsSync(root)) return pages;
+  for (const name of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
+    if (!name.endsWith('.html')) continue;
+    const html = readFileSync(path.join(root, name), 'utf8');
+    const end = html.lastIndexOf('</body>');
+    // Next writes small inline scripts into each page. The policy allows exactly those, by hash.
+    const scripts = [...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
+    pages.set(name.split(path.sep).join('/'), { before: end < 0 ? html : html.slice(0, end), after: end < 0 ? '' : html.slice(end), scripts: [...new Set(scripts)] });
+  }
+  return pages;
 }
 
 /** 'self' covers a socket on the same address in current browsers; older Safari needs it spelled out. */
-const ownSocket = config.externalUrl ? config.externalUrl.replace(/^http/, 'ws') : 'ws: wss:';
-export const policy = (scripts: string[] = []) => [
-  "default-src 'self'", `script-src 'self' ${scripts.join(' ')}`.trim(), "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:", "font-src 'self' data: blob:", "media-src 'self' data: blob:", `connect-src 'self' ${ownSocket}`.trim(),
-  "worker-src 'self' blob:", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
-].join('; ');
+const ownSocket = config.externalUrl ? [config.externalUrl.replace(/^http/, 'ws')] : ['ws:', 'wss:'];
+export const directives = (scripts: string[] = []) => ({
+  'default-src': ["'self'"], 'script-src': ["'self'", ...scripts], 'style-src': ["'self'", "'unsafe-inline'"],
+  'img-src': ["'self'", 'data:', 'blob:'], 'font-src': ["'self'", 'data:', 'blob:'], 'media-src': ["'self'", 'data:', 'blob:'],
+  'connect-src': ["'self'", ...ownSocket], 'worker-src': ["'self'", 'blob:'], 'object-src': ["'none'"], 'base-uri': ["'self'"],
+  'form-action': ["'self'"], 'frame-ancestors': ["'none'"],
+});
+const policy = (scripts: string[]) => Object.entries(directives(scripts)).map(([name, from]) => `${name} ${from.join(' ')}`).join('; ');
 
 export function webRoutes(stateJson: () => string | null): Router {
   const r = express.Router();
   const root = config.webDir;
+  const pages = loadPages(root);
 
   const sendPage = (res: Response, file: string, status: number): boolean => {
-    const page = loadPage(path.join(root, file));
+    const page = pages.get(file);
     if (!page) return false;
     const state = stateJson();
     const embedded = state ? `<script id="kb-state" type="application/json">${state.replace(/</g, '\\u003c')}</script>` : '';
@@ -48,7 +51,8 @@ export function webRoutes(stateJson: () => string | null): Router {
   };
 
   // Pages have one address each, without the .html, and always go through sendPage.
-  r.get(/\.html$/, (req, res) => { res.redirect(301, req.path.replace(/(index)?\.html$/, '') || '/'); });
+  // Extra slashes in front go too: "//other.site/x.html" would otherwise send the visitor to other.site.
+  r.get(/\.html$/, (req, res) => { res.redirect(301, `/${req.path.replace(/^[/\\]+/, '').replace(/(index)?\.html$/, '')}`); });
 
   // The Docker build leaves .br and .gz copies next to large files, so this small server never compresses them itself.
   r.get(/\.(js|css|svg|json|txt|glb|wasm)$/, (req: Request, res, next) => {

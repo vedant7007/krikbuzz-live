@@ -27,7 +27,7 @@ import { predictionRoutes } from './routes/predictions';
 import { chatRoutes } from './routes/chat';
 import { askRoutes } from './routes/ask';
 import { pushRoutes } from './routes/push';
-import { policy, webRoutes } from './web';
+import { directives, webRoutes } from './web';
 
 /** Every part of the server, built once in index.ts and handed to the routes. */
 export interface App {
@@ -49,16 +49,17 @@ export function createHttp(app: App) {
   web.get('/api/health', (_req, res) => { res.set('Cache-Control', 'no-store').json({ status: 'ok' }); });
 
   web.use(helmet({
-    contentSecurityPolicy: false, // set below; pages add the hashes of their own scripts
+    contentSecurityPolicy: { useDefaults: false, directives: directives() }, // pages add the hashes of their own scripts
     crossOriginResourcePolicy: { policy: 'cross-origin' },
     strictTransportSecurity: config.production ? { maxAge: 15552000 } : false,
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     xFrameOptions: { action: 'deny' },
   }));
-  web.use((_req, res, next) => { res.setHeader('Content-Security-Policy', policy());
+  web.use((_req, res, next) => {
     // The microphone is for asking by voice. Nothing else is ever used.
     res.setHeader('Permissions-Policy', 'microphone=(self), camera=(), geolocation=(), payment=(), usb=()');
-    next(); });
+    next();
+  });
   web.use(compression());
 
   // Any tool may read the API or use a Bearer token. Cookies are only accepted from origins we name.

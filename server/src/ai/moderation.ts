@@ -52,6 +52,14 @@ const PHONE = /(?<!\d)((\+?91|0)[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)|(?<!\d)\d{3}
 const plain = (text: string) => text.normalize('NFKD').replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff]/g, '').toLowerCase();
 const unleet = (text: string) => text.replace(/[013457@$!€]/g, (c) => LEET[c]);
 
+/** Drops decoration at both ends. Written as a loop because the matching pattern slows down badly on long runs of symbols. */
+function trim(token: string): string {
+  let a = 0, b = token.length;
+  while (a < b && !/[a-z0-9@$]/.test(token[a])) a++;
+  while (b > a && !/[a-z0-9@$]/.test(token[b - 1])) b--;
+  return token.slice(a, b);
+}
+
 /** Every way a word might be read: as typed, without decoration, without repeated letters. */
 function readings(text: string): string[] {
   const out = new Set<string>();
@@ -59,7 +67,7 @@ function readings(text: string): string[] {
   const spelled = text.replace(/(?<![a-z0-9@$!])(?:[a-z0-9@$!][\s._\-*,|/]+){2,}[a-z0-9@$!](?![a-z0-9@$])/g, (m) => ` ${m.replace(/[\s._\-*,|/]+/g, '')} `);
   for (const version of [text, spelled]) {
     for (const token of version.split(/\s+/)) {
-      const bare = token.replace(/^[^a-z0-9@$]+|[^a-z0-9@$]+$/g, '');
+      const bare = trim(token);
       for (const t of [bare, unleet(bare)]) {
         const letters = t.replace(/[^a-z]/g, '');
         out.add(letters);
@@ -76,7 +84,8 @@ function readings(text: string): string[] {
 /** "f**k", "sh*t": a star stands for any letter. */
 const STARRED = ['fuck', 'fucker', 'fucking', 'fucked', 'shit', 'bitch', 'cunt', 'dick', 'pussy', 'whore', 'slut', 'asshole', 'bastard', 'chutiya', 'gandu', 'madarchod', 'bhosdike', 'randi', 'behenchod', 'nigger', 'nigga'];
 const starred = (token: string) => {
-  if (!/[a-z].*[*#]/.test(token) || (token.match(/[a-z]/g) ?? []).length < 2) return false;
+  const first = token.search(/[a-z]/);
+  if (first < 0 || Math.max(token.lastIndexOf('*'), token.lastIndexOf('#')) < first || (token.match(/[a-z]/g) ?? []).length < 2) return false;
   const pattern = new RegExp(`^${token.replace(/[^a-z*#]/g, '').replace(/[*#]/g, '[a-z]')}$`);
   return STARRED.some((w) => pattern.test(w));
 };

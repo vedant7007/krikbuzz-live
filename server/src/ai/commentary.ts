@@ -28,6 +28,7 @@ Like this:
 Never:
 - Never add a number, name, record, weather or crowd figure that is not in the JSON.
 - Never say a batter is out unless "wicket" is present, and never call it a four or a six unless "result" says so.
+- Over the rope is a six. A four runs along the ground or bounces first. "Off the mark" is only for a batter's first run.
 - "extras" are not runs for the batter. "batterNow" and "score" already include this ball.
 - Plain text only: no quotes, emojis, dashes or hashtags. Avoid the words crisp, firmly, elegantly, delivery and showcases.`;
 
@@ -47,6 +48,8 @@ export function problemWithLine(line: string, k: BallFacts): string | null {
   if (k.wicket && !/\b(out|wicket|gone|goes|bowled|caught|catch|taken|takes|stumped|stumps|lbw|departs|dismissed|falls|trapped|edge\w*|nick\w*|holds)\b/.test(said)) return 'no mention of the wicket';
   if (k.runsOffBat !== 6 && /\b(six|maximum)\b/.test(said) && !/6/.test(`${k.score} ${k.batterNow.runs}`)) return 'a six that was not hit';
   if (k.runsOffBat !== 6 && /\b(for six|maximum|into the (crowd|stands))\b/.test(said)) return 'a six that was not hit';
+  if (k.runsOffBat !== 6 && /\bover (the )?((?!and |but |to )[a-z-]+ ){0,3}(boundary|rope|ropes)\b/.test(said)) return 'cleared the rope without a six';
+  if (/\boff the mark\b/.test(said) && !(k.runsOffBat > 0 && k.batterNow.runs === k.runsOffBat)) return 'off the mark, but not with this ball';
   if (k.runsOffBat !== 4 && k.extras < 4 && /\b(for four|boundary!)/.test(said)) return 'a four that was not hit';
   return null;
 }

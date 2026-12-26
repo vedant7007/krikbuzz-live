@@ -26,10 +26,10 @@ export function directAnswer(question: string, f: Facts): string | null {
 
   // Which players and team are meant? Names are removed before the vocabulary check.
   const named = ALL_PLAYERS.filter(({ player }) => {
-    const [first, ...rest] = player.name.toLowerCase().replace("'", '').split(' ');
+    const [first, ...rest] = player.name.toLowerCase().replaceAll("'", '').split(' ');
     return q.includes(` ${rest.join(' ')} `) || q.includes(` ${first} `);
   }).map(({ player }) => player.name);
-  for (const { player } of ALL_PLAYERS) for (const part of player.name.toLowerCase().replace("'", '').split(' ')) q = q.replaceAll(` ${part} `, ' ');
+  for (const { player } of ALL_PLAYERS) for (const part of player.name.toLowerCase().replaceAll("'", '').split(' ')) q = q.replaceAll(` ${part} `, ' ');
   const words = q.trim().split(' ').filter(Boolean);
   if (words.some((w) => !KNOWN.has(w) && !/^\d+(st|nd|rd|th)?$/.test(w))) return null;
   if (named.length > 1) return null;

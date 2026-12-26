@@ -61,6 +61,9 @@ describe('the check on LLM commentary', () => {
     expect(problemWithLine(`${last(single.batter)} plays it like Kohli used to.`, single)).toMatch(/name/);
     expect(problemWithLine(`Omkar Bhosle and Joel Pinto and Rudra Kamat all smile at that.`, single)).toMatch(/player/);
     expect(problemWithLine(`${last(single.batter)} is dismissed, what a moment.`, single)).toMatch(/wicket/);
+    expect(problemWithLine('Over the deep midwicket boundary, and it is one more.', single)).toMatch(/rope/);
+    expect(problemWithLine(`${last(six.batter)} puts it over the rope.`, six)).toBeNull();
+    expect(problemWithLine(`${last(single.batter)} is off the mark.`, { ...single, batterNow: { runs: 8, balls: 9 } })).toMatch(/off the mark/);
     expect(problemWithLine(`${last(single.batter)} sends it into the stands.`, single)).toMatch(/six/);
     expect(problemWithLine(`A quiet moment there in the middle of it.`, out)).toMatch(/wicket/);
     expect(problemWithLine('word '.repeat(40), single)).toMatch(/long/);
