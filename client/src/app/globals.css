@@ -431,3 +431,9 @@ h3 { font-size: 1.0625rem; line-height: 1.3; font-weight: 680; letter-spacing: -
   .header .link-state { font-size: .8125rem; gap: 6px; } .header .right { gap: 6px; }
   .cheer { padding-inline: 8px; font-size: .9375rem; gap: 6px; }
 }
+@media (max-width: 400px) {
+  .bug .total { gap: 9px; padding-inline: 14px 8px; } .bug .total .score { font-size: clamp(2.25rem, 12vw, 3rem); }
+  .bug .total .meta { font-size: .8125rem; } .bug .total .meta b { font-size: 1rem; }
+  .bug .eq { padding-inline: 12px; } .bug .bowl { padding-inline: 10px !important; }
+  .cheer { font-size: .875rem; }
+}
