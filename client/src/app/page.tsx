@@ -9,6 +9,7 @@ import AskMatch from '@/components/AskMatch';
 import AuthModal from '@/components/AuthModal';
 import ManhattanChart from '@/components/ManhattanChart';
 import ScorecardDetail from '@/components/ScorecardDetail';
+import VoiceAsk from '@/components/VoiceAsk';
 import { useMatchWebSocket, Ball, Scorecard, ChatMessage } from '@/hooks/useMatchWebSocket';
 import { getLeaderboard, getMyPredictions, getCurrentUser, isLoggedIn, logout } from '@/lib/api';
 
@@ -204,7 +205,12 @@ export default function Home() {
           />
         )}
         {tab === 'chat' && <FanChat matchId={MATCH_ID} wsMessages={chatMessages} />}
-        {tab === 'ask' && <AskMatch matchId={MATCH_ID} />}
+        {tab === 'ask' && (
+          <>
+            <VoiceAsk matchId={MATCH_ID} />
+            <AskMatch matchId={MATCH_ID} />
+          </>
+        )}
       </main>
 
       {/* Bottom nav */}
