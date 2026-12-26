@@ -1,5 +1,4 @@
 {
   "framework": "nextjs",
-  "buildCommand": "npm run build",
-  "outputDirectory": ".next"
+  "rewrites": [{ "source": "/api/:path*", "destination": "https://krikbuzz-live-033c.onrender.com/api/:path*" }]
 }
