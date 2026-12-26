@@ -1,145 +1,126 @@
 # Krikbuzz Live
 
-A real-time cricket match centre with AI-powered commentary, predictions, and fan engagement.
+A live T20 match centre. One match never stops: a ball every 2.8 seconds, commentary on each one, a crowd that predicts, chats and asks questions, and not a ball lost when your connection drops.
 
-**Live Demo**: [https://krikbuzz-live-tawny-one.vercel.app](https://krikbuzz-live-tawny-one.vercel.app)
+**Live:** https://krikbuzz-live-033c.onrender.com (website, API and WebSocket on one address)
 
-**Backend API**: [https://krikbuzz-live-033c.onrender.com/api/health](https://krikbuzz-live-033c.onrender.com/api/health)
+The teams (Golconda Comets and Konkan Tides), the players and the ground are invented.
 
-## What it does
+## Test logins
 
-Krikbuzz Live delivers sub-second cricket score updates to thousands of concurrent fans via WebSockets. It features:
+| Role | Email | Password |
+|---|---|---|
+| Fan | `fan@krikbuzz.test` | `fan-demo-2026` |
+| Admin | `admin@krikbuzz.test` | `admin-demo-2026` |
 
-- **Live scoreboard** with ball-by-ball feed and AI commentary
-- **WebSocket real-time fan-out** with zero-gap reconnect replay (no missed balls, ever)
-- **Over-by-over predictions** with live leaderboard and scoring
-- **Fan chat** with rate limiting and AI moderation
-- **"Ask the Match" AI** that answers questions grounded in actual match data (never invents stats)
-- **Always-live demo match** (India vs Australia T20) that simulates a ball every 3 seconds, looping forever
+The server creates both when it starts. Anyone can also sign up; new accounts are always fans.
 
-## Tech Stack
+## Run it
 
-| Layer | Technology |
-|-------|-----------|
-| Frontend | Next.js 14, TypeScript, Tailwind CSS |
-| Backend | Node.js, Express, TypeScript, `ws` |
-| Database | PostgreSQL |
-| Cache/PubSub | Redis (optional, for horizontal scaling) |
-| AI | Groq (Llama 3) for commentary, Q&A, and moderation |
-| Auth | JWT + bcrypt |
-
-## Setup
-
-### Prerequisites
-
-- Node.js 18+
-- PostgreSQL 15+
-- Redis (optional)
-- Groq API key (free at [console.groq.com](https://console.groq.com))
-
-### 1. Clone and install
+You need Node 22 and Postgres 15 or newer. Redis and an LLM key are optional.
 
 ```bash
 git clone https://github.com/vedant7007/krikbuzz-live.git
 cd krikbuzz-live
 
-# Backend
+# the website, exported as plain files into client/out
+cd client && npm ci && npm run build && cd ..
+
+# the server: API, WebSocket and website on http://localhost:4000
+cd server && npm ci
+cp .env.example .env        # set DATABASE_URL; the tables are created on first start
+npm run build && npm start
+```
+
+For work on the website, run `npm run dev` in `client/` too and open http://localhost:3000. It forwards API calls to port 4000.
+
+With Docker, `docker compose up --build` starts Postgres, Redis and **two** servers on ports 4001 and 4002. Open both: they show the same balls and share chat, predictions and limits.
+
+### Environment
+
+All settings are listed with comments in [`server/.env.example`](server/.env.example).
+
+| Variable | Needed | What it does |
+|---|---|---|
+| `DATABASE_URL` | yes | Postgres |
+| `JWT_SECRET` | in production | At least 32 characters; the server refuses to start without it |
+| `ANTHROPIC_API_KEY` | no | Turns the LLM on. Without it: template commentary, word-list moderation, answers from data only |
+| `AI_MODEL`, `AI_DAILY_BUDGET_USD` | no | Default `claude-haiku-5-5` and 1.00 |
+| `REDIS_URL` | no | Set it to run more than one server |
+| `CORS_ORIGIN` | no | Other origins that may use the session cookie |
+
+### Deploy (Render and Neon free tiers)
+
+Use the root `Dockerfile`, set `DATABASE_URL`, `JWT_SECRET` and `ANTHROPIC_API_KEY` on the host, and set the health check path to `/api/health`. The server keeps itself awake, and lets the database sleep when nobody is watching.
+
+## API
+
+Errors are JSON: `{ "error": "text for people", "code": "for_programs" }`. Log in with `Authorization: Bearer <token>`; the website uses an httpOnly cookie instead.
+
+| Request | Who | Answer |
+|---|---|---|
+| `GET /api/health` | all | `{ "status": "ok" }` |
+| `POST /api/auth/signup` `{email, password, name}` | all | 201 `{ token, user }`, 409 if the email is taken |
+| `POST /api/auth/login` `{email, password}` | all | `{ token, user }` or 401 |
+| `GET /api/auth/me`, `POST /api/auth/logout` | all | `{ user }`, null when logged out |
+| `GET /api/matches`, `GET /api/matches/demo` | all | The match and its score |
+| `GET /api/matches/demo/balls?since=<seq>` | all | `{ balls }`, every ball after `seq` |
+| `GET /api/matches/demo/state`, `/scorecard`, `/games` | all | Everything for the first paint, both cards, recent results |
+| `WS /ws?matchId=demo&since=<seq>` | all | Missed balls in order, then live ones, each with `"type":"ball"` and `seq` |
+| `POST /api/matches/demo/predictions` `{innings, over, bucket}` | fans | 201, or 409 `over_started` / `already_predicted`. `over` counts from 0; `bucket` is `0-5`, `6-10` or `11+` |
+| `GET /api/matches/demo/predictions/me` | fans | `{ predictions }` for this game and the last |
+| `GET /api/matches/demo/leaderboard?scope=all\|game` | all | `{ leaderboard }` |
+| `POST /api/matches/demo/chat` `{text}` | fans | 201, 422 if blocked, 429 after 5 in 10 seconds |
+| `POST /api/matches/demo/ask` `{question}` | fans | `{ answer, source }` |
+| `POST /api/matches/demo/simulate` `{outcome?}` | admin | Bowls the next ball now. 401 without a login, 403 for fans |
+| `GET /api/push/key`, `POST` and `DELETE /api/push/subscribe`, `POST /api/push/test` | all | Wicket alerts |
+| `GET /api/status` | all | Connections, fan-out times, storage and LLM budget |
+
+## Feature status
+
+| | Feature | Status |
+|---|---|---|
+| M1 | Accounts, fan and admin roles checked on the server | Done |
+| M2 | Every ball stored with `seq`; runs, wickets, overs and run rate correct to the ball | Done |
+| M3 | WebSocket fan-out and gap-free reconnect | Done |
+| M4 | Over predictions with lock, scoring and live leaderboard | Done |
+| M5 | Chat with rate limit and moderation | Done |
+| M6 | Commentary for every ball; Ask the Match from stored data only | Done |
+| G1 | Several servers over Redis pub/sub, with failover | Done, tested with two local servers. The live site runs one |
+| G2 | Innings summary with exactly three highlights | Done |
+| Bonus | Wicket alerts by web push (Account page, with a test button) | Done |
+| Bonus | Installable, and the scorecard opens with no network | Done |
+| Bonus | Ask the Match by voice, with spoken answers | Done, in browsers with speech recognition |
+| Extra | A 3D ground that plays out every delivery, four cameras, replay of any ball | Done |
+| Extra | Cheers that move the crowd on every fan's screen, win chance, wagon wheel, pitch map | Done |
+| Extra | "Cut my connection" on the How it works page, which shows the replay happening | Done |
+
+## Tests
+
+```bash
 cd server
-cp .env.example .env
-# Edit .env with your database URL and Groq API key
-npm install
-
-# Frontend
-cd ../client
-cp .env.example .env.local
-npm install
+npm test                                      # needs Postgres; TEST_PG_URL if it is not postgresql://krik@127.0.0.1:5544
+npm run sim -- 2000                           # plays 2000 matches and prints the averages
+npm run load -- http://localhost:4000 50 30   # 50 fans for 30 seconds, then a reconnect check
 ```
 
-### 2. Configure environment
+The suite starts real server processes against a real Postgres. It covers the scoring rules, every endpoint and status code, prediction races, gap-free replay over repeated reconnects, crashes, database outages, a deploy with two servers overlapping, the LLM being slow, wrong or refused, and, if `redis-server` is installed, two servers with a Redis failure and a leader failure.
 
-**server/.env**:
-```
-DATABASE_URL=postgresql://user:password@localhost:5432/krikbuzz
-REDIS_URL=redis://localhost:6379
-JWT_SECRET=your-secret-key
-GROQ_API_KEY=gsk_your_key
-PORT=4000
-CORS_ORIGIN=http://localhost:3000
-```
+## AI usage log
 
-**client/.env.local**:
-```
-NEXT_PUBLIC_API_URL=http://localhost:4000
-NEXT_PUBLIC_WS_URL=ws://localhost:4000
-```
+In the product (model: Anthropic Haiku, `claude-haiku-5-5`):
 
-### 3. Create database and run migrations
+| Use | What it is given | What is checked before anyone sees it | Without it |
+|---|---|---|---|
+| Commentary | The facts of one ball | No number, player, wicket or boundary that is not in those facts; at most 30 words | One of 70+ templates driven by shot, line and length |
+| Chat moderation | One message, as data | One-word verdict; runs after a word filter for English, Hinglish and disguised spelling | The word filter alone |
+| Ask the Match | Scorecards, overs, partnerships, last balls | Every number must exist in the data, otherwise the refusal is sent | Common questions are answered from the data directly; the rest are refused |
+| Innings summary | The innings card | Exactly three lines, every number in the card | Three template highlights |
 
-```bash
-createdb krikbuzz
-cd server && npm run db:migrate
-```
+Commentary calls are only made while somebody is watching. All calls stop at a daily budget computed from real token use.
 
-### 4. Start
+In development: an AI coding assistant was used to write and review code, tests and documentation.
 
-```bash
-# Terminal 1: Backend
-cd server && npm run dev
+## More
 
-# Terminal 2: Frontend
-cd client && npm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000)
-
-### Test logins
-
-After signup, the first user gets `fan` role. To create an admin, run:
-```sql
-UPDATE users SET role = 'admin' WHERE email = 'admin@example.com';
-```
-
-## API Contract
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/health` | GET | Health check |
-| `/api/auth/signup` | POST | Register (email, password, name) |
-| `/api/auth/login` | POST | Login (email, password) |
-| `/api/matches` | GET | List matches |
-| `/api/matches/:id/balls?since=<seq>` | GET | Get balls after seq |
-| `/ws?matchId=<id>&since=<seq>` | WS | Real-time ball feed |
-| `/api/matches/:id/predictions` | POST | Make prediction (innings, over, bucket) |
-| `/api/matches/:id/leaderboard` | GET | Prediction leaderboard |
-| `/api/matches/:id/chat` | POST | Send chat message |
-| `/api/matches/:id/ask` | POST | Ask AI about the match |
-| `/api/matches/:id/simulate` | POST | Admin only |
-
-## Feature Status
-
-| Feature | Status | Notes |
-|---------|--------|-------|
-| M1: Auth and roles | Done | JWT, fan/admin roles |
-| M2: Live feed | Done | Sequenced balls, correct scorecard |
-| M3: Realtime WebSocket | Done | Sub-1s fan-out, reconnect replay |
-| M4: Predictions | Done | Per-over locking, scoring, leaderboard |
-| M5: Fan chat | Done | Rate limit, AI moderation |
-| M6: AI commentary + Q&A | Done | Groq Llama 3, grounded answers |
-| M7: Product quality | Done | Mobile-first, loading/error states |
-| G1: Redis pub/sub scaling | Done | Multi-instance fan-out |
-| G2: AI innings summary | Done | 3 highlights per innings |
-
-## AI Usage Log
-
-| Feature | Model | Purpose |
-|---------|-------|---------|
-| Ball commentary | Groq Llama 3.1 8B | 1-line commentary per delivery |
-| Chat moderation | Groq Llama 3.1 8B | SAFE/UNSAFE classification |
-| Ask the Match | Groq Llama 3.1 8B | Grounded Q&A from match data |
-| Innings summary | Groq Llama 3.1 8B | 3 highlights at innings end |
-
-All AI outputs are grounded in actual match data. The system prompt prevents hallucination by restricting answers to provided data only.
-
-## Architecture
-
-See [ARCHITECTURE.md](./ARCHITECTURE.md) for the full system design, data model, scaling strategy, and trade-offs.
+[ARCHITECTURE.md](ARCHITECTURE.md) has the diagram, the data model and the trade-offs.

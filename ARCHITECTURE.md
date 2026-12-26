@@ -1,299 +1,142 @@
-# Krikbuzz Live - Architecture Document
+# Architecture
 
-## System Overview
+One Node process does everything the live site needs: it plays the match, serves the API and the WebSocket, and hands out the website. Postgres is the durable log. Redis joins only when there is more than one server.
 
-Krikbuzz Live is a real-time cricket match centre built for sub-second score delivery to thousands of concurrent fans. The system uses an event-sourced architecture where every ball is an immutable record with a monotonic sequence number, enabling gapless WebSocket reconnect replay.
+```mermaid
+flowchart LR
+  Browser["Browser<br/>exported Next.js site"]
+  subgraph Server["Match server (Node)"]
+    Feed["Feed<br/>decide, save, announce"]
+    Engine["Engine<br/>generator + pure reducer"]
+    Model["Read model<br/>in memory"]
+    Hub["Hub<br/>WebSocket rooms, replay"]
+    API["API and website"]
+    Words["Commentary, ask,<br/>moderation, summary"]
+    Store["Feed store<br/>write queue"]
+  end
+  PG[("Postgres")]
+  Redis[("Redis<br/>optional")]
+  Other["Second server"]
+  LLM["LLM API"]
 
-```
-                        ┌─────────────────────────────┐
-                        │     Mobile-First PWA        │
-                        │  Next.js + React + Tailwind │
-                        │  IndexedDB offline cache    │
-                        │  Web Push + Voice ASK       │
-                        └──────┬──────────┬───────────┘
-                               │ REST     │ WebSocket
-                               │          │ /ws?matchId&since
-                 ┌─────────────▼──────────▼────────────────┐
-                 │         API Server (Node.js)             │
-                 │                                          │
-                 │  ┌─────────┐  ┌───────────────────────┐  │
-                 │  │  Auth   │  │   WebSocket Hub       │  │
-                 │  │  JWT    │  │   Fan-out + Replay    │  │
-                 │  └─────────┘  │   Per-match rooms     │  │
-                 │               │   Replaying → Live    │  │
-                 │  ┌─────────┐  └───────────────────────┘  │
-                 │  │  Ball   │                             │
-                 │  │ Simul.  │──► DB INSERT (seq) ──► Redis│
-                 │  └─────────┘       │             pub/sub │
-                 │                    │                     │
-                 │  ┌─────────────────▼──────────────────┐  │
-                 │  │         AI Pipeline (async)        │  │
-                 │  │  Commentary │ Q&A │ Moderation     │  │
-                 │  │  Groq API  │ Grounded │ Guardrails │  │
-                 │  └────────────────────────────────────┘  │
-                 └──────┬─────────────────────┬─────────────┘
-                        │                     │
-              ┌─────────▼─────────┐  ┌────────▼────────────┐
-              │   PostgreSQL      │  │   Redis              │
-              │  - users          │  │  - pub/sub channels  │
-              │  - matches        │  │  - rate limiting     │
-              │  - balls (seq)    │  │  - leaderboard ZSET  │
-              │  - predictions    │  │  - scorecard cache   │
-              │  - chat_messages  │  │  - session tokens    │
-              └───────────────────┘  └──────────────────────┘
+  Browser -- "HTTP" --> API
+  Browser -- "WebSocket" --> Hub
+  Feed --> Engine
+  Feed --> Store --> PG
+  Feed --> Model
+  Feed --> Hub
+  API --> Model
+  API -- "accounts, chat, predictions" --> PG
+  Feed -. "after the ball" .-> Words
+  API --> Words --> LLM
+  Feed <--> Redis <--> Other
 ```
 
-## Tech Stack
+## The life of a ball
 
-| Layer | Technology | Why |
-|-------|-----------|-----|
-| Frontend | Next.js 14 (App Router) + TypeScript | SSR, mobile-first, PWA-ready |
-| Styling | Tailwind CSS + shadcn/ui | Rapid, consistent, accessible |
-| Backend | Node.js + Express + TypeScript | Non-blocking I/O, WebSocket native |
-| WebSocket | `ws` library (native) | Lighter than Socket.IO, raw control over frames |
-| Database | PostgreSQL (Neon) | ACID for sequences, complex queries for leaderboard |
-| Cache/PubSub | Redis (Upstash) | Horizontal scale, sorted sets for leaderboard, rate limiting |
-| AI | Groq (primary, Llama 3) + Gemini (fallback) | Groq: fastest inference (<200ms). Gemini: free tier backup |
-| Auth | JWT (jose) + bcrypt | Stateless, scalable |
-| Deploy | Vercel (frontend) + Railway (backend+DB+Redis) | Free tiers, WebSocket support on Railway |
+1. **Decide.** `generator.ts` picks the next delivery from the match state and a random number source. From this moment predictions for the over are closed.
+2. **Save.** The delivery goes into Postgres, 600 ms before it is due.
+3. **Announce.** Exactly on the beat the reducer applies it to the read model and the hub sends it to every fan. The text is built once and sent to all.
+4. **Decorate.** Settling predictions, wicket alerts, the innings summary and LLM commentary happen after the announcement and cannot delay it.
 
-## Data Model
+Saving ahead of time means a slow database never shows as an uneven feed. If saving takes more than 600 ms the ball is announced anyway and stays queued.
 
-### Users
-```sql
-CREATE TABLE users (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  email VARCHAR(255) UNIQUE NOT NULL,
-  password_hash VARCHAR(255) NOT NULL,
-  name VARCHAR(100) NOT NULL,
-  role VARCHAR(10) DEFAULT 'fan' CHECK (role IN ('fan', 'admin')),
-  created_at TIMESTAMPTZ DEFAULT NOW()
-);
-```
+## Engine
 
-### Matches
-```sql
-CREATE TABLE matches (
-  id VARCHAR(50) PRIMARY KEY,
-  team1 VARCHAR(100) NOT NULL,
-  team2 VARCHAR(100) NOT NULL,
-  venue VARCHAR(200),
-  format VARCHAR(20) DEFAULT 'T20',
-  status VARCHAR(20) DEFAULT 'live' CHECK (status IN ('upcoming', 'live', 'completed', 'abandoned')),
-  innings INTEGER DEFAULT 1,
-  created_at TIMESTAMPTZ DEFAULT NOW()
-);
-```
+`engine/reducer.ts` is a pure function, `applyDelivery(state, delivery)`. Score, cards, run rate and win chance are all derived from it, on every server and after every restart, so they cannot disagree with the stored balls. It refuses a delivery that does not follow from the state, which protects against a damaged log.
 
-### Balls (Event-Sourced, Immutable)
-```sql
-CREATE TABLE balls (
-  id SERIAL PRIMARY KEY,
-  match_id VARCHAR(50) REFERENCES matches(id),
-  seq INTEGER NOT NULL,
-  innings INTEGER NOT NULL,
-  over_number INTEGER NOT NULL,
-  ball_number INTEGER NOT NULL,
-  is_legal BOOLEAN DEFAULT TRUE,
-  runs INTEGER DEFAULT 0,
-  extras INTEGER DEFAULT 0,
-  extra_type VARCHAR(20),
-  is_wicket BOOLEAN DEFAULT FALSE,
-  wicket_type VARCHAR(30),
-  batsman VARCHAR(100),
-  bowler VARCHAR(100),
-  non_striker VARCHAR(100),
-  commentary TEXT,
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  UNIQUE(match_id, seq)
-);
-CREATE INDEX idx_balls_match_seq ON balls(match_id, seq);
-CREATE INDEX idx_balls_match_innings_over ON balls(match_id, innings, over_number);
-```
+The generator knows phases (powerplay, middle, death), batter and bowler skill, wickets lost and the required rate. In 2000 simulated games the first innings averages about 168, with about 6 wickets an innings, and the chasing side wins a little over half. `geometry.ts` gives each ball a pitch point, a shot, a direction and a distance that agree with each other, because the client draws them.
 
-### Predictions
-```sql
-CREATE TABLE predictions (
-  id SERIAL PRIMARY KEY,
-  match_id VARCHAR(50) REFERENCES matches(id),
-  user_id UUID REFERENCES users(id),
-  innings INTEGER NOT NULL,
-  over_number INTEGER NOT NULL,
-  bucket VARCHAR(10) NOT NULL CHECK (bucket IN ('0-5', '6-10', '11+')),
-  score INTEGER DEFAULT 0,
-  settled BOOLEAN DEFAULT FALSE,
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  UNIQUE(match_id, user_id, innings, over_number)
-);
-```
+## Never missing a ball
 
-### Chat Messages
-```sql
-CREATE TABLE chat_messages (
-  id SERIAL PRIMARY KEY,
-  match_id VARCHAR(50) REFERENCES matches(id),
-  user_id UUID REFERENCES users(id),
-  user_name VARCHAR(100),
-  text TEXT NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT NOW()
-);
-CREATE INDEX idx_chat_match_time ON chat_messages(match_id, created_at DESC);
-```
+`seq` goes up for ever and is never reset between games. A client that reconnects sends its last `seq`. The server reads the missed balls from memory, sends them, and adds the socket to the room **in one synchronous step**. Node cannot run anything else in between, so no ball can fall into the gap and none can overtake the replay. There is no queue to get wrong.
 
-## Core Algorithms
+A fan whose socket has more than 1 MB waiting is dropped. The client reconnects and gets a replay, which is cheaper than letting one slow phone fill the server's memory.
 
-### 1. WebSocket Reconnect Replay (Zero-Gap)
+## Memory is the read model, Postgres is the log
 
-The reconnect replay ensures no fan misses a single ball, even on flaky mobile networks.
+The free database is in Singapore and the server in Oregon, about 170 ms apart. Everything a fan reads (state, balls, cards, leaderboard, chat) comes from memory. The page itself is served with the current state inside it, so the first paint has the real score with no second request.
 
-```
-Client connects: /ws?matchId=demo&since=45
+### Idle mode
 
-1. Hub adds client to match room in REPLAYING mode
-2. Live balls arriving while replaying are QUEUED (not sent)
-3. Hub queries: SELECT * FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq
-4. Sends each missed ball in sequence order
-5. Switches client to LIVE mode
-6. Flushes queued live balls (deduped by seq)
-7. Client is now fully caught up
+Neon's free tier gives 100 compute hours a month and sleeps after 5 idle minutes. A write every 2.8 seconds for ever would keep it awake and use the month up in about 17 days, and then the site would be down. So:
 
-Client-side dedup: track lastSeq, ignore any ball with seq <= lastSeq
-```
+- While anyone is here (a socket, a page view or an API call in the last 90 seconds), every ball is written straight away.
+- When nobody is, balls collect in memory and are written in one batch every 30 minutes.
+- When somebody arrives, the batch is written at once and write-through resumes. On a normal stop everything is written first.
 
-### 2. Ball Simulator
+Health checks and the server's own keep-alive call do not count as somebody.
 
-The simulator runs continuously, generating realistic cricket balls:
+A crash while idle loses balls that nobody saw. What it must never do is reuse a number somebody did see. Each write therefore also reserves the next 5000 numbers (`feed_state.reserved_seq`). After a crash the server continues above the reservation: there may be a jump in `seq`, never a step back. A clean stop hands the unused reservation back, so an ordinary restart leaves no gap.
 
-```
-Every 3 seconds:
-1. Determine ball outcome (weighted random):
-   - Dot ball: 35%
-   - 1 run: 25%
-   - 2 runs: 10%
-   - 3 runs: 3%
-   - 4 runs: 15%
-   - 6 runs: 7%
-   - Wicket: 4%
-   - Wide: 3%
-   - No-ball: 2%
-   
-2. Update innings state (legal balls count toward overs)
-3. INSERT ball into DB with next seq number
-4. Publish to Redis channel match:{matchId}:balls
-5. Queue async AI commentary generation
-6. Check if over complete -> settle predictions
-7. Check if innings complete -> generate AI summary
-8. If match complete (20 overs or all out), loop to new match
-```
+### When the database is away
 
-### 3. Prediction Scoring
+The match goes on from memory. Balls, settlements, chat and predictions are queued and retried with growing pauses, and `/api/status` shows how many are waiting. If the database is missing at boot, the server plays a stand-in game and moves to the stored one when the database appears. Logging in needs the database and answers 503 meanwhile.
 
-```
-Before each over: fans predict runs bucket (0-5, 6-10, 11+)
-Lock: when first ball of that over is bowled
-After over: calculate actual runs in that over
-Score: 10 points for exact bucket, 3 for adjacent bucket
-Leaderboard: Redis SORTED SET, ZINCRBY for atomic updates
-```
+### Two servers during a deploy
 
-### 4. AI Pipeline
+The host starts the new version before it stops the old one. `feed_state.writer` names the one server that may write. The new server puts its own id there, and from then on every write by the old one matches no rows. The old server notices, stops saving, and keeps showing the match to its fans until it is shut down.
 
-```
-Commentary (async, non-blocking):
-  - After ball INSERT, enqueue commentary job
-  - System prompt constrains to cricket context
-  - Input: ball data (runs, wicket, batsman, over context)
-  - Output: 1-line natural commentary
-  - Store back in balls.commentary column
-  - Broadcast via WebSocket as type: "commentary"
+## More than one server (G1)
 
-Q&A ("Ask the Match"):
-  - Fan asks a question
-  - Query relevant match data from DB (scorecard, partnerships, ball history)
-  - Inject data into LLM prompt as context
-  - System prompt: "Answer ONLY from the provided data. If the data cannot answer the question, say so. Never invent stats."
-  - Return grounded answer
+With `REDIS_URL` set, one server plays and the others follow.
 
-Moderation:
-  - On chat message, check for abuse/spam
-  - Rule-based first pass (profanity list, spam patterns)
-  - AI second pass for subtle abuse
-  - Block with HTTP 422 if flagged
-```
+- **Leader:** whoever holds a Postgres advisory lock. The lock belongs to a connection, so it frees itself when a server dies, and another takes over within about three seconds.
+- **Followers** get each ball over Redis pub/sub, apply it with the same reducer and send it to their own fans.
+- **Gaps:** pub/sub does not store messages. A follower that sees `seq` jump asks the leader to save, reads the log, and gives its fans what they missed, in order.
+- **Shared:** chat, predictions, cheers, viewer counts and rate limits. One prediction per over is guaranteed by a unique constraint, whichever server is asked.
 
-### 5. Rate Limiting
+Each server's own fans are served directly, never through Redis, so losing Redis only delays the followers.
 
-```
-Fan chat: 5 messages per 10 seconds per user
-Implementation: Redis sliding window
-  Key: ratelimit:chat:{userId}
-  MULTI: ZADD with timestamp, ZREMRANGEBYSCORE (remove old), ZCARD (count)
-  If count > 5: reject with 429
-```
+## Data model
 
-## Scaling Strategy (G1: Redis Pub/Sub)
+| Table | Key | Holds |
+|---|---|---|
+| `users` | `id` (uuid), unique `email` | bcrypt hash, name, role |
+| `deliveries` | `match_id, seq` | One row per ball: who, runs, extras, wicket, geometry, commentary. Kept for this game and the two before it |
+| `feed_state` | `match_id` | Current writer and reserved `seq` |
+| `games` | `match_id, game` | Results of the last 50 games |
+| `predictions` | unique `match_id, game, user_id, innings, over` | Bucket, points, runs in the over |
+| `summaries` | `match_id, game, innings` | Three highlights |
+| `chat_messages` | `id` | Last 500 messages |
+| `push_subscriptions` | `endpoint` | Wicket alert subscriptions, at most 500 |
+| `settings`, `ai_usage` | `key`, `day` | Push key pair, LLM calls and spend per day |
 
-```
-Instance 1                    Instance 2
-┌──────────┐                 ┌──────────┐
-│ WS Hub   │                 │ WS Hub   │
-│ Fans A-M │                 │ Fans N-Z │
-└────┬─────┘                 └────┬─────┘
-     │                            │
-     └──────────┬─────────────────┘
-                │
-         ┌──────▼──────┐
-         │ Redis       │
-         │ Pub/Sub     │
-         │ match:*     │
-         └─────────────┘
+Migrations are numbered, run in one transaction under a lock, and are recorded in `schema_migrations`. Tables from the first version are renamed to `legacy_*`, not dropped, and accounts carry over.
 
-Ball simulator publishes once to Redis.
-Both instances receive it and fan out to their local clients.
-```
+## Predictions
 
-## Bonus Features
+An over closes when its first ball is decided. The check and the closing happen in the same thread, and the insert repeats the check in SQL for the case of several servers. Settling is one `UPDATE ... WHERE NOT settled`, so running it twice changes nothing. On restart the server settles any over that finished while its predictions were open. Overs that are never bowled count neither for nor against.
 
-1. **Web Push Notifications** for wickets (Service Worker + VAPID keys)
-2. **PWA Offline Scorecard** (IndexedDB caches last known scorecard, Service Worker)
-3. **Voice "Ask the Match"** (Web Speech API for speech-to-text, text-to-speech for answer)
-4. **AI Innings Summary** with 3 highlights when innings ends
-5. **Wagon Wheel** visualization (shot direction chart)
-6. **Manhattan Chart** (runs per over bar chart, live updating)
-7. **Partnership Tracker** (current and past partnerships)
-8. **Fall of Wickets Timeline**
-9. **Required Run Rate** calculator for chase innings
-10. **Share Scorecard** as image to social media
-11. **Sound Effects** for boundaries (4s, 6s) and wickets
-12. **Dark Mode** toggle
-13. **Admin Dashboard** to control matches and monitor connections
+## Keeping the LLM honest and affordable
+
+The LLM never touches the score. It receives facts and returns words, and code checks the words: every number, in figures or spelled out, must be in the facts; so must every player. A line that fails is replaced by a template. Questions are first tried by a deterministic answerer that only speaks when it knows every word in the question. The LLM gets the rest, and an answer with an unknown number becomes a refusal.
+
+Each call is priced from its real token count. Commentary stops at 75% of the daily budget, so moderation and questions still work late in the day. At most two commentary calls run at once, with a 2.5 second limit.
 
 ## Security
 
-- Passwords hashed with bcrypt (12 rounds)
-- JWT tokens with 24h expiry, signed with RS256
-- Admin-only routes protected by role middleware
-- CORS whitelist for production domains
-- Rate limiting on all endpoints
-- SQL injection prevention via parameterized queries
-- XSS prevention via input sanitization
-- WebSocket authentication via token query param
-- AI prompt injection protection via strict system prompts
+- Tokens carry only a user id. The role is read from the database, cached for a minute.
+- The website's token is in an httpOnly, Secure, SameSite=Lax cookie. Changes made with the cookie must come from our own origin. Any other origin may use the API with a Bearer token, never with the cookie.
+- bcrypt runs off the main thread. An unknown email takes as long as a wrong password. Ten wrong passwords in five minutes lock that address and email pair.
+- The content security policy allows only our own scripts, with a hash for each inline script in the exported pages.
+- Push endpoints must belong to a known push service, so a subscription cannot point the server at a private address.
+- If Redis does not answer, rate limits are counted locally. They are never skipped.
 
 ## Trade-offs
 
-| Decision | Alternative | Why This |
-|----------|------------|----------|
-| `ws` over Socket.IO | Socket.IO | Lower overhead, full control over reconnect logic, smaller bundle |
-| PostgreSQL over MongoDB | MongoDB | ACID for sequences, complex JOIN for leaderboard, strong schema |
-| Groq over OpenAI | OpenAI/Gemini | Fastest inference (~200ms), free tier sufficient |
-| Redis sorted sets for leaderboard | DB query | O(log N) updates, sub-ms rank queries at any scale |
-| Event-sourced balls | Mutable scorecard | Natural audit trail, trivial reconnect replay, correct by construction |
+| Choice | Instead of | Why, and what it costs |
+|---|---|---|
+| One process for site, API and feed | A site host plus an API host | One address, no CORS, one cold start. They scale together |
+| Memory as the read model | Reading from Postgres | Answers in milliseconds despite a distant database. One match's state must fit in memory, about 80 MB for the whole process |
+| Losing unseen balls in a crash | Writing every ball always | The free database lasts the month. History can jump back to the last batch if a crash happens with nobody watching |
+| `ws` | Socket.IO | Any tool can connect with a plain URL, and replay is ours to define |
+| Pub/sub with catch-up from the log | Redis Streams | Less to run. A follower needs Postgres to recover from a gap |
+| Alerts only for three hours after a visit | Alerts for ever | The match never ends; nobody wants a wicket alert every minute all night |
 
-## What Breaks First at 100K+ Fans
+## What gives first as the crowd grows
 
-1. **WebSocket memory** - Each connection ~50KB. 100K fans = ~5GB RAM. Solution: horizontal scaling with Redis pub/sub, drop slow consumers.
-2. **DB write contention** - Ball INSERT is single-writer (simulator). No contention. Reads scale with replicas.
-3. **AI latency** - Commentary is async, never blocks the live feed. Q&A uses Groq (<200ms p95).
-4. **Redis pub/sub** - Single Redis can handle millions of messages/sec. Bottleneck is network, not Redis.
-5. **Leaderboard calculation** - Redis ZINCRBY is O(log N). Even 1M users is <1ms.
+1. **Outgoing bandwidth and CPU for fan-out.** Each ball is about 2 KB for every fan. Add servers behind Redis.
+2. **The leaderboard broadcast** at the end of each over, about 6 KB for every fan. Send only the top ten and let clients ask for the rest.
+3. **Chat.** Every message goes to everyone. Above a few thousand fans it needs sampling or rooms.
+4. **The database** comes last: it sees one small write per ball however many fans there are.
