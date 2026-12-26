@@ -116,10 +116,13 @@ Each call is priced from its real token count. Commentary stops at 75% of the da
 
 ## Security
 
-- Tokens carry only a user id. The role is read from the database, cached for a minute.
+[SECURITY.md](SECURITY.md) lists each risk and what stops it. The decisions behind it:
+
+- Tokens carry a user id and a session version. The role is read from the database, cached for a minute. "Log out everywhere" raises the version, which ends every older token without keeping a list of them.
 - The website's token is in an httpOnly, Secure, SameSite=Lax cookie. Changes made with the cookie must come from our own origin. Any other origin may use the API with a Bearer token, never with the cookie.
-- bcrypt runs off the main thread. An unknown email takes as long as a wrong password. Ten wrong passwords in five minutes lock that address and email pair.
+- bcrypt runs off the main thread. An unknown email takes as long as a wrong password. Ten wrong passwords in five minutes lock that address and email pair, and sixty in fifteen minutes lock the address, which catches one password list tried on many accounts.
 - The content security policy allows only our own scripts, with a hash for each inline script in the exported pages.
+- A socket that sends more than 30 messages in a second is cut off.
 - Push endpoints must belong to a known push service, so a subscription cannot point the server at a private address.
 - If Redis does not answer, rate limits are counted locally. They are never skipped.
 

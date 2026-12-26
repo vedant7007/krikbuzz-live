@@ -1,10 +1,15 @@
 # Krikbuzz Live
 
-A live T20 match centre. One match never stops: a ball every 2.8 seconds, commentary on each one, a crowd that predicts, chats and asks questions, and not a ball lost when your connection drops.
+[![Checks](https://github.com/vedant7007/krikbuzz-live/actions/workflows/ci.yml/badge.svg)](https://github.com/vedant7007/krikbuzz-live/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/vedant7007/krikbuzz-live/actions/workflows/codeql.yml/badge.svg)](https://github.com/vedant7007/krikbuzz-live/actions/workflows/codeql.yml)
+
+**The cricket match that never stops.** Two made-up teams play T20 all day and night, one ball every three seconds, on a 3D ground. Watch it, guess how many runs the next over will bring, chat, and ask it questions. If your connection drops, you get back every ball you missed.
 
 **Live:** https://krikbuzz-live-033c.onrender.com (website, API and WebSocket on one address)
 
-The teams (Golconda Comets and Konkan Tides), the players and the ground are invented.
+![The front page: a painted yellow wall and a tin scoreboard with the live score](docs/home.webp)
+
+![The match page: the 3D ground with the score under it](docs/match.webp)
 
 ## Test logins
 
@@ -63,6 +68,7 @@ Errors are JSON: `{ "error": "text for people", "code": "for_programs" }`. Log i
 | `POST /api/auth/signup` `{email, password, name}` | all | 201 `{ token, user }`, 409 if the email is taken |
 | `POST /api/auth/login` `{email, password}` | all | `{ token, user }` or 401 |
 | `GET /api/auth/me`, `POST /api/auth/logout` | all | `{ user }`, null when logged out |
+| `POST /api/auth/logout-everywhere` | fans | Ends every session of this account. 403 for the shared test logins |
 | `GET /api/matches`, `GET /api/matches/demo` | all | The match and its score |
 | `GET /api/matches/demo/balls?since=<seq>` | all | `{ balls }`, every ball after `seq` |
 | `GET /api/matches/demo/state`, `/scorecard`, `/games` | all | Everything for the first paint, both cards, recent results |
@@ -93,7 +99,8 @@ Errors are JSON: `{ "error": "text for people", "code": "for_programs" }`. Log i
 | Bonus | Ask the Match by voice, with spoken answers | Done, in browsers with speech recognition |
 | Extra | A 3D ground that plays out every delivery, four cameras, replay of any ball | Done |
 | Extra | Cheers that move the crowd on every fan's screen, win chance, wagon wheel, pitch map | Done |
-| Extra | "Cut my connection" on the How it works page, which shows the replay happening | Done |
+| Extra | A front page that explains the site, a practice round without an account, and a short tour on the first visit | Done |
+| Extra | "Cut my connection" on the Under the hood page, which shows the replay happening | Done |
 
 ## Tests
 
@@ -103,6 +110,8 @@ npm test                                      # needs Postgres; TEST_PG_URL if i
 npm run sim -- 2000                           # plays 2000 matches and prints the averages
 npm run load -- http://localhost:4000 50 30   # 50 fans for 30 seconds, then a reconnect check
 ```
+
+The same checks run on GitHub for every push: tests, website build, two servers in Docker, a scan of every commit for secrets, and CodeQL.
 
 The suite starts real server processes against a real Postgres. It covers the scoring rules, every endpoint and status code, prediction races, gap-free replay over repeated reconnects, crashes, database outages, a deploy with two servers overlapping, the LLM being slow, wrong or refused, and, if `redis-server` is installed, two servers with a Redis failure and a leader failure.
 
@@ -123,4 +132,8 @@ In development: an AI coding assistant was used to write and review code, tests 
 
 ## More
 
-[ARCHITECTURE.md](ARCHITECTURE.md) has the diagram, the data model and the trade-offs.
+- [ARCHITECTURE.md](ARCHITECTURE.md): the diagram, the data model and the trade-offs
+- [SECURITY.md](SECURITY.md): how to report a problem, and what protects what
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to change it without breaking it
+
+Typefaces: [Shrikhand](https://github.com/jonpinhorn/shrikhand) by Jonny Pinhorn and [Anek](https://github.com/EkType/Anek) by Ek Type, both under the SIL Open Font License.
