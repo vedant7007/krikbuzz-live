@@ -9,6 +9,21 @@ interface Props {
   wsMessages: ChatMessage[];
 }
 
+const chatColors = [
+  'from-cyan-400 to-blue-500',
+  'from-purple-400 to-pink-500',
+  'from-emerald-400 to-cyan-500',
+  'from-orange-400 to-red-500',
+  'from-blue-400 to-indigo-500',
+  'from-pink-400 to-rose-500',
+];
+
+function getAvatarColor(name: string): string {
+  let hash = 0;
+  for (let i = 0; i < (name?.length || 0); i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  return chatColors[Math.abs(hash) % chatColors.length];
+}
+
 export default function FanChat({ matchId, wsMessages }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
@@ -17,15 +32,13 @@ export default function FanChat({ matchId, wsMessages }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const seenIds = useRef(new Set<number>());
 
-  // Load initial messages
   useEffect(() => {
     getChatMessages(matchId, 50).then(data => {
       setMessages(data.messages);
-      data.messages.forEach(m => seenIds.current.add(m.id));
+      data.messages.forEach((m: ChatMessage) => seenIds.current.add(m.id));
     }).catch(console.error);
   }, [matchId]);
 
-  // Add WebSocket messages
   useEffect(() => {
     const newMessages = wsMessages.filter(m => !seenIds.current.has(m.id));
     if (newMessages.length > 0) {
@@ -34,21 +47,15 @@ export default function FanChat({ matchId, wsMessages }: Props) {
     }
   }, [wsMessages]);
 
-  // Auto-scroll
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
   const handleSend = async () => {
     if (!input.trim() || sending) return;
-    if (!isLoggedIn()) {
-      setError('Please log in to chat');
-      return;
-    }
-
+    if (!isLoggedIn()) { setError('Sign in to chat'); return; }
     setSending(true);
     setError('');
-
     try {
       await sendChatMessage(matchId, input.trim());
       setInput('');
@@ -60,30 +67,27 @@ export default function FanChat({ matchId, wsMessages }: Props) {
   };
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm flex flex-col h-[400px]">
-      <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider px-4 py-3 border-b border-gray-100 dark:border-gray-700">
-        Fan Chat
-      </h3>
+    <div className="rounded-xl overflow-hidden flex flex-col" style={{ background: '#111827', border: '1px solid rgba(148, 163, 184, 0.08)', height: 420 }}>
+      <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: '1px solid rgba(148, 163, 184, 0.06)' }}>
+        <span className="text-sm">💬</span>
+        <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-[0.15em]">Fan Chat</h3>
+        <span className="ml-auto text-[10px] text-slate-600">{messages.length} msgs</span>
+      </div>
 
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-4 py-2 space-y-2">
+      <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2.5 custom-scroll">
         {messages.length === 0 ? (
-          <div className="text-center text-gray-400 text-sm py-8">
-            No messages yet. Start the conversation!
+          <div className="text-center text-slate-600 text-[13px] py-12">
+            Be the first to chat!
           </div>
         ) : (
           messages.map((msg, idx) => (
-            <div key={msg.id || idx} className="flex gap-2">
-              <div className="w-7 h-7 rounded-full bg-blue-500 flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
+            <div key={msg.id || idx} className="flex gap-2.5 animate-fade-in">
+              <div className={`w-7 h-7 rounded-full bg-gradient-to-br ${getAvatarColor(msg.userName)} flex items-center justify-center text-[10px] font-bold text-white flex-shrink-0`}>
                 {msg.userName?.charAt(0)?.toUpperCase() || '?'}
               </div>
               <div className="flex-1 min-w-0">
-                <span className="text-xs font-semibold text-blue-600 dark:text-blue-400">
-                  {msg.userName}
-                </span>
-                <p className="text-sm text-gray-800 dark:text-gray-200 break-words">
-                  {msg.text}
-                </p>
+                <span className="text-[11px] font-semibold text-cyan-400/70">{msg.userName}</span>
+                <p className="text-[13px] text-slate-300 break-words leading-snug">{msg.text}</p>
               </div>
             </div>
           ))
@@ -91,28 +95,27 @@ export default function FanChat({ matchId, wsMessages }: Props) {
         <div ref={bottomRef} />
       </div>
 
-      {/* Input */}
-      <div className="p-3 border-t border-gray-100 dark:border-gray-700">
-        {error && (
-          <p className="text-xs text-red-500 mb-1">{error}</p>
-        )}
+      <div className="p-3" style={{ borderTop: '1px solid rgba(148, 163, 184, 0.06)' }}>
+        {error && <p className="text-[11px] text-red-400 mb-1.5">{error}</p>}
         <div className="flex gap-2">
           <input
             type="text"
             value={input}
             onChange={e => setInput(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && handleSend()}
-            placeholder={isLoggedIn() ? "Type a message..." : "Log in to chat"}
+            placeholder={isLoggedIn() ? "Type a message..." : "Sign in to chat"}
             disabled={!isLoggedIn() || sending}
             maxLength={500}
-            className="flex-1 px-3 py-2 rounded-lg bg-gray-100 dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+            className="flex-1 px-3.5 py-2.5 rounded-xl text-[13px] text-white placeholder-slate-600 focus:outline-none focus:ring-1 focus:ring-cyan-500/50 disabled:opacity-40 transition-all"
+            style={{ background: 'rgba(30, 41, 59, 0.8)', border: '1px solid rgba(148, 163, 184, 0.08)' }}
           />
           <button
             onClick={handleSend}
             disabled={!input.trim() || sending || !isLoggedIn()}
-            className="px-4 py-2 rounded-lg bg-blue-500 text-white text-sm font-medium hover:bg-blue-600 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-4 py-2.5 rounded-xl text-[13px] font-semibold text-white transition-all disabled:opacity-30 active:scale-95"
+            style={{ background: 'linear-gradient(135deg, #22d3ee, #3b82f6)' }}
           >
-            {sending ? '...' : 'Send'}
+            {sending ? '...' : '→'}
           </button>
         </div>
       </div>

@@ -1,9 +1,11 @@
-import Groq from 'groq-sdk';
+import Anthropic from '@anthropic-ai/sdk';
 import pool from '../db/pool';
 
-const groq = new Groq({
-  apiKey: process.env.GROQ_API_KEY || '',
+const anthropic = new Anthropic({
+  apiKey: process.env.ANTHROPIC_API_KEY || '',
 });
+
+const hasAI = !!process.env.ANTHROPIC_API_KEY;
 
 const CRICKET_SYSTEM_PROMPT = `You are a cricket commentator for Krikbuzz Live. You provide brief, exciting commentary on cricket deliveries.
 
@@ -42,23 +44,23 @@ Rules:
 - Always ground your answer in specific numbers from the data`;
 
 export async function generateCommentary(ballData: any, scorecard: any): Promise<string | null> {
-  if (!process.env.GROQ_API_KEY) return getFallbackCommentary(ballData);
+  if (!hasAI) return getFallbackCommentary(ballData);
 
   try {
     const ballDescription = describeBall(ballData);
     const context = `Match: ${scorecard.runs}/${scorecard.wickets} in ${scorecard.overs} overs. Run rate: ${scorecard.runRate}. ${scorecard.target ? `Target: ${scorecard.target}, need ${scorecard.remaining} more.` : ''}`;
 
-    const response = await groq.chat.completions.create({
-      model: 'llama-3.1-8b-instant',
+    const response = await anthropic.messages.create({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 60,
+      system: CRICKET_SYSTEM_PROMPT,
       messages: [
-        { role: 'system', content: CRICKET_SYSTEM_PROMPT },
         { role: 'user', content: `Ball: ${ballDescription}\nContext: ${context}\nCommentary:` },
       ],
-      max_tokens: 60,
-      temperature: 0.8,
     });
 
-    return response.choices[0]?.message?.content?.trim() || getFallbackCommentary(ballData);
+    const text = response.content[0]?.type === 'text' ? response.content[0].text.trim() : null;
+    return text || getFallbackCommentary(ballData);
   } catch (err) {
     console.error('AI commentary error:', err);
     return getFallbackCommentary(ballData);
@@ -127,43 +129,31 @@ function getFallbackCommentary(ball: any): string {
 
 export async function moderateChat(text: string): Promise<boolean> {
   // Rule-based first pass (fast)
-  const profanityList = ['badword1', 'badword2']; // expanded in production
   const lowerText = text.toLowerCase();
-
-  // Basic profanity/spam checks
-  if (profanityList.some(word => lowerText.includes(word))) return false;
   if (text.length > 500) return false;
-  if (/(.)\1{10,}/.test(text)) return false; // repeated characters
-  if (/(http|www\.)/i.test(text) && text.split(/https?:\/\//).length > 2) return false; // multiple links
+  if (/(.)\1{10,}/.test(text)) return false;
+  if (/(http|www\.)/i.test(text) && text.split(/https?:\/\//).length > 2) return false;
 
-  if (!process.env.GROQ_API_KEY) return true;
+  if (!hasAI) return true;
 
   try {
-    const response = await groq.chat.completions.create({
-      model: 'llama-3.1-8b-instant',
+    const response = await anthropic.messages.create({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 5,
+      system: MODERATION_SYSTEM_PROMPT,
       messages: [
-        { role: 'system', content: MODERATION_SYSTEM_PROMPT },
         { role: 'user', content: text },
       ],
-      max_tokens: 5,
-      temperature: 0,
     });
 
-    const result = response.choices[0]?.message?.content?.trim().toUpperCase();
+    const result = response.content[0]?.type === 'text' ? response.content[0].text.trim().toUpperCase() : 'SAFE';
     return result === 'SAFE';
   } catch {
-    // If AI moderation fails, allow (rule-based already passed)
     return true;
   }
 }
 
 export async function askTheMatch(matchId: string, question: string): Promise<string> {
-  // Guard: only cricket-related questions
-  const lowerQ = question.toLowerCase();
-  const cricketKeywords = ['score', 'run', 'wicket', 'over', 'bat', 'bowl', 'player', 'match', 'innings', 'partnership', 'rate', 'target', 'chase', 'win', 'boundary', 'four', 'six', 'dot', 'striker', 'fielding', 'catch', 'out', 'duck', 'maiden', 'extra', 'wide', 'noball', 'top', 'best', 'worst', 'how many', 'who', 'what', 'when'];
-
-  const isCricketRelated = cricketKeywords.some(kw => lowerQ.includes(kw)) || lowerQ.length < 50;
-
   // Fetch match data for grounding
   const [ballsResult, matchResult, predictionsResult] = await Promise.all([
     pool.query(
@@ -187,7 +177,6 @@ export async function askTheMatch(matchId: string, question: string): Promise<st
 
   if (!match) return "No match data found.";
 
-  // Compute stats from ball data
   const stats = computeMatchStats(balls);
 
   const matchData = `
@@ -210,22 +199,22 @@ Top Scorers: ${stats.innings2.topBatsmen.map((b: any) => `${b.name}: ${b.runs} r
 Prediction Leaderboard Top 10: ${predictionsResult.rows.map((r: any) => `${r.name}: ${r.total_score} pts`).join(', ') || 'No predictions yet'}
 `.trim();
 
-  if (!process.env.GROQ_API_KEY) {
+  if (!hasAI) {
     return getBasicAnswer(question, stats);
   }
 
   try {
-    const response = await groq.chat.completions.create({
-      model: 'llama-3.1-8b-instant',
+    const response = await anthropic.messages.create({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 150,
+      system: ASK_MATCH_SYSTEM_PROMPT,
       messages: [
-        { role: 'system', content: ASK_MATCH_SYSTEM_PROMPT },
         { role: 'user', content: `Match Data:\n${matchData}\n\nQuestion: ${question}` },
       ],
-      max_tokens: 150,
-      temperature: 0.3,
     });
 
-    return response.choices[0]?.message?.content?.trim() || "I couldn't process that question.";
+    const text = response.content[0]?.type === 'text' ? response.content[0].text.trim() : null;
+    return text || "I couldn't process that question.";
   } catch (err) {
     console.error('Ask the match error:', err);
     return getBasicAnswer(question, stats);
@@ -307,27 +296,23 @@ Top bowlers: ${innStats.topBowlers.map((b: any) => `${b.name} (${b.wickets}w)`).
 Boundaries: ${innStats.fours} fours, ${innStats.sixes} sixes
 Run rate: ${innStats.runRate}`;
 
-  if (!process.env.GROQ_API_KEY) {
+  if (!hasAI) {
     return `Innings ${innings} summary: ${innStats.runs}/${innStats.wickets} in ${innStats.overs} overs. ${innStats.topBatsmen[0]?.name || 'N/A'} top scored with ${innStats.topBatsmen[0]?.runs || 0} runs. ${innStats.fours} fours and ${innStats.sixes} sixes were hit.`;
   }
 
   try {
-    const response = await groq.chat.completions.create({
-      model: 'llama-3.1-8b-instant',
+    const response = await anthropic.messages.create({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 150,
+      system: 'You are a cricket analyst. Provide a brief innings summary with exactly 3 highlights. Use only the provided data. Never invent stats. Keep it under 100 words.',
       messages: [
-        {
-          role: 'system',
-          content: 'You are a cricket analyst. Provide a brief innings summary with exactly 3 highlights. Use only the provided data. Never invent stats. Keep it under 100 words.',
-        },
         { role: 'user', content: summaryData },
       ],
-      max_tokens: 150,
-      temperature: 0.5,
     });
 
-    return response.choices[0]?.message?.content?.trim() || null;
+    const text = response.content[0]?.type === 'text' ? response.content[0].text.trim() : null;
+    return text || null;
   } catch {
     return `Innings ${innings}: ${innStats.runs}/${innStats.wickets} in ${innStats.overs} overs. Top scorer: ${innStats.topBatsmen[0]?.name || 'N/A'} (${innStats.topBatsmen[0]?.runs || 0}).`;
   }
 }
-

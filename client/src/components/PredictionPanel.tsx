@@ -12,19 +12,20 @@ interface Props {
   onPredictionMade: () => void;
 }
 
+const bucketConfig = [
+  { id: '0-5', label: '0-5', emoji: '🛡️', desc: 'Defensive', color: 'from-blue-600 to-blue-700' },
+  { id: '6-10', label: '6-10', emoji: '⚡', desc: 'Moderate', color: 'from-cyan-500 to-blue-500' },
+  { id: '11+', label: '11+', emoji: '🔥', desc: 'Big Over', color: 'from-orange-500 to-red-500' },
+];
+
 export default function PredictionPanel({
-  matchId,
-  currentInnings,
-  currentOver,
-  leaderboard,
-  userPredictions,
-  onPredictionMade,
+  matchId, currentInnings, currentOver, leaderboard, userPredictions, onPredictionMade,
 }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const nextOver = currentOver; // Predict for the upcoming over
+  const nextOver = currentOver;
   const alreadyPredicted = userPredictions.some(
     p => p.innings === currentInnings && p.over_number === nextOver
   );
@@ -34,77 +35,78 @@ export default function PredictionPanel({
     setLoading(true);
     setError('');
     setSuccess('');
-
     try {
       await makePrediction(matchId, currentInnings, nextOver, bucket);
-      setSuccess(`Predicted ${bucket} runs for over ${nextOver + 1}!`);
+      setSuccess(`Predicted ${bucket} for over ${nextOver + 1}`);
       onPredictionMade();
     } catch (err: any) {
-      setError(err.message || 'Failed to submit prediction');
+      setError(err.message || 'Failed to predict');
     } finally {
       setLoading(false);
     }
   };
 
+  const medals = ['🥇', '🥈', '🥉'];
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* Prediction card */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm">
-        <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">
-          Predict Over {nextOver + 1} Runs
-        </h3>
+      <div className="rounded-xl p-4" style={{ background: '#111827', border: '1px solid rgba(148, 163, 184, 0.08)' }}>
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-[0.15em]">
+            Predict Over {nextOver + 1}
+          </h3>
+          <span className="text-[10px] text-cyan-400/60 font-medium">10 / 3 / 0 pts</span>
+        </div>
 
         {alreadyPredicted ? (
-          <div className="text-sm text-green-600 dark:text-green-400 font-medium">
-            You already predicted for this over. Wait for the result!
+          <div className="text-[13px] text-emerald-400 font-medium py-2 text-center rounded-lg" style={{ background: 'rgba(16, 185, 129, 0.08)' }}>
+            Predicted! Waiting for result...
           </div>
         ) : (
-          <div className="grid grid-cols-3 gap-2">
-            {['0-5', '6-10', '11+'].map(bucket => (
+          <div className="grid grid-cols-3 gap-2.5">
+            {bucketConfig.map(b => (
               <button
-                key={bucket}
-                onClick={() => handlePredict(bucket)}
+                key={b.id}
+                onClick={() => handlePredict(b.id)}
                 disabled={loading}
-                className="py-3 px-4 rounded-xl font-bold text-lg bg-gradient-to-b from-blue-500 to-blue-600 text-white hover:from-blue-600 hover:to-blue-700 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                className={`py-4 rounded-xl font-bold text-white bg-gradient-to-b ${b.color} hover:brightness-110 active:scale-95 transition-all disabled:opacity-40 shadow-lg`}
               >
-                {bucket}
+                <div className="text-lg mb-0.5">{b.emoji}</div>
+                <div className="text-[15px]">{b.label}</div>
+                <div className="text-[9px] opacity-60 font-medium mt-0.5">{b.desc}</div>
               </button>
             ))}
           </div>
         )}
 
-        {error && <p className="text-sm text-red-500 mt-2">{error}</p>}
-        {success && <p className="text-sm text-green-500 mt-2">{success}</p>}
-
-        <p className="text-xs text-gray-400 mt-2">
-          10 pts for exact, 3 pts for adjacent bucket. Locks when over starts.
-        </p>
+        {error && <p className="text-[12px] text-red-400 mt-2 text-center">{error}</p>}
+        {success && <p className="text-[12px] text-emerald-400 mt-2 text-center">{success}</p>}
       </div>
 
       {/* Leaderboard */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm overflow-hidden">
-        <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider px-4 py-3">
-          Prediction Leaderboard
+      <div className="rounded-xl overflow-hidden" style={{ background: '#111827', border: '1px solid rgba(148, 163, 184, 0.08)' }}>
+        <h3 className="text-[10px] font-semibold text-slate-500 uppercase tracking-[0.15em] px-4 py-3" style={{ borderBottom: '1px solid rgba(148, 163, 184, 0.06)' }}>
+          Leaderboard
         </h3>
         {leaderboard.length === 0 ? (
-          <div className="px-4 pb-4 text-sm text-gray-400">No predictions yet</div>
+          <div className="px-4 pb-4 pt-2 text-[13px] text-slate-600 text-center">No predictions yet</div>
         ) : (
-          <div className="divide-y divide-gray-100 dark:divide-gray-700">
+          <div>
             {leaderboard.slice(0, 10).map((entry, idx) => (
-              <div key={entry.userId} className="px-4 py-2.5 flex items-center gap-3">
-                <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                  idx === 0 ? 'bg-yellow-400 text-yellow-900' :
-                  idx === 1 ? 'bg-gray-300 text-gray-700' :
-                  idx === 2 ? 'bg-amber-600 text-white' :
-                  'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300'
-                }`}>
-                  {entry.rank}
+              <div
+                key={entry.userId}
+                className="px-4 py-2.5 flex items-center gap-3"
+                style={{ borderBottom: idx < 9 ? '1px solid rgba(148, 163, 184, 0.04)' : 'none' }}
+              >
+                <span className="w-6 text-center text-[13px]">
+                  {idx < 3 ? medals[idx] : <span className="text-slate-600 text-[12px] font-medium">{entry.rank}</span>}
                 </span>
-                <span className="flex-1 text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+                <span className="flex-1 text-[13px] font-medium text-slate-300 truncate">
                   {entry.name}
                 </span>
-                <span className="text-sm font-bold text-blue-600 dark:text-blue-400">
-                  {entry.score} pts
+                <span className="text-[13px] font-bold text-cyan-400" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                  {entry.score}
                 </span>
               </div>
             ))}

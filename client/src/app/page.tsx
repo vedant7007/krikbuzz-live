@@ -22,6 +22,14 @@ const TEAM2 = 'Australia';
 
 type Tab = 'live' | 'scorecard' | 'predictions' | 'chat' | 'ask';
 
+const tabs: { id: Tab; label: string; icon: string }[] = [
+  { id: 'live', label: 'Live', icon: '🏏' },
+  { id: 'scorecard', label: 'Scorecard', icon: '📊' },
+  { id: 'predictions', label: 'Predict', icon: '🎯' },
+  { id: 'chat', label: 'Chat', icon: '💬' },
+  { id: 'ask', label: 'Ask AI', icon: '✨' },
+];
+
 export default function Home() {
   const [tab, setTab] = useState<Tab>('live');
   const [scorecard, setScorecard] = useState<Scorecard | null>(null);
@@ -34,15 +42,15 @@ export default function Home() {
   const [user, setUser] = useState<any>(null);
   const [matchStatus, setMatchStatus] = useState('live');
   const [inningsSummary, setInningsSummary] = useState<string | null>(null);
-  const [notification, setNotification] = useState<string | null>(null);
+  const [notification, setNotification] = useState<{ text: string; type: 'wicket' | 'six' | 'four' | 'info' } | null>(null);
   const notificationTimer = useRef<NodeJS.Timeout>(undefined);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const { playFour, playSix, playWicket, playDot } = useSoundEffects();
 
-  const showNotification = useCallback((text: string) => {
-    setNotification(text);
+  const showNotification = useCallback((text: string, type: 'wicket' | 'six' | 'four' | 'info' = 'info') => {
+    setNotification({ text, type });
     if (notificationTimer.current) clearTimeout(notificationTimer.current);
-    notificationTimer.current = setTimeout(() => setNotification(null), 5000);
+    notificationTimer.current = setTimeout(() => setNotification(null), 4000);
   }, []);
 
   useEffect(() => {
@@ -74,19 +82,19 @@ export default function Home() {
       if (ball.scorecard) setScorecard(ball.scorecard);
       if (!replay) {
         if (ball.is_wicket) {
-          showNotification(`WICKET! ${ball.batsman} is out ${ball.wicket_type}!`);
+          showNotification(`WICKET! ${ball.batsman} is out!`, 'wicket');
           if (soundEnabled) playWicket();
         } else if (ball.runs === 6) {
-          showNotification(`SIX! ${ball.batsman} smashes it!`);
+          showNotification(`SIX! ${ball.batsman} smashes it!`, 'six');
           if (soundEnabled) playSix();
         } else if (ball.runs === 4) {
-          showNotification(`FOUR! ${ball.batsman} finds the boundary!`);
+          showNotification(`FOUR! ${ball.batsman} finds the boundary!`, 'four');
           if (soundEnabled) playFour();
         } else if (ball.runs === 0 && !ball.extra_type) {
           if (soundEnabled) playDot();
         }
       }
-    }, [showNotification]),
+    }, [showNotification, soundEnabled, playFour, playSix, playWicket, playDot]),
 
     onCommentary: useCallback((seq: number, text: string) => {
       setCommentaries(prev => new Map(prev).set(seq, text));
@@ -97,18 +105,18 @@ export default function Home() {
     }, []),
 
     onPredictionSettled: useCallback((data: any) => {
-      showNotification(`Over ${data.over + 1}: ${data.actualRuns} runs (${data.correctBucket})`);
+      showNotification(`Over ${data.over + 1}: ${data.actualRuns} runs scored`, 'info');
       getLeaderboard(MATCH_ID).then(d => setLeaderboard(d.leaderboard)).catch(() => {});
       if (isLoggedIn()) getMyPredictions(MATCH_ID).then(d => setUserPredictions(d.predictions)).catch(() => {});
     }, [showNotification]),
 
     onInningsBreak: useCallback((data: any) => {
-      showNotification(`Innings break! ${data.score} in ${data.overs} overs. Target: ${data.target}`);
+      showNotification(`Innings Break! Target: ${data.target}`, 'info');
     }, [showNotification]),
 
     onMatchComplete: useCallback((data: any) => {
       setMatchStatus('completed');
-      showNotification(`Match Complete! ${data.result}`);
+      showNotification(`${data.result}`, 'info');
     }, [showNotification]),
 
     onInningsSummary: useCallback((data: any) => {
@@ -124,7 +132,7 @@ export default function Home() {
       setScorecard(null);
       setMatchStatus('live');
       setInningsSummary(null);
-      showNotification('New match starting!');
+      showNotification('New match starting!', 'info');
     }, [showNotification]),
 
     onReplayComplete: useCallback(() => {}, []),
@@ -136,119 +144,152 @@ export default function Home() {
     if (isLoggedIn()) getMyPredictions(MATCH_ID).then(d => setUserPredictions(d.predictions)).catch(() => {});
   };
 
-  const tabs: { id: Tab; label: string; icon: string }[] = [
-    { id: 'live', label: 'Live', icon: '🏏' },
-    { id: 'scorecard', label: 'Card', icon: '📊' },
-    { id: 'predictions', label: 'Predict', icon: '🎯' },
-    { id: 'chat', label: 'Chat', icon: '💬' },
-    { id: 'ask', label: 'Ask AI', icon: '🤖' },
-  ];
+  const getNotificationStyle = () => {
+    if (!notification) return '';
+    switch (notification.type) {
+      case 'wicket': return 'bg-red-500/90 border-red-400/50';
+      case 'six': return 'bg-purple-500/90 border-purple-400/50';
+      case 'four': return 'bg-emerald-500/90 border-emerald-400/50';
+      default: return 'bg-cyan-600/90 border-cyan-400/50';
+    }
+  };
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
+    <div className="min-h-[100dvh]" style={{ background: '#0a0e1a' }}>
       {/* Header */}
-      <header className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 sticky top-0 z-40">
-        <div className="max-w-lg mx-auto px-4 py-2.5 flex items-center justify-between">
+      <header className="glass sticky top-0 z-40" style={{ borderBottom: '1px solid rgba(148, 163, 184, 0.08)' }}>
+        <div className="max-w-lg mx-auto px-4 h-12 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="text-xl">🏏</span>
-            <span className="font-bold text-lg bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-              Krikbuzz Live
+            <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #22d3ee 0%, #3b82f6 100%)' }}>
+              <span className="text-sm">🏏</span>
+            </div>
+            <span className="font-bold text-[15px] text-white tracking-tight">
+              Krikbuzz<span className="text-cyan-400">Live</span>
             </span>
           </div>
-          <div className="flex items-center gap-2">
-            <button onClick={() => setSoundEnabled(!soundEnabled)} className="text-sm" title={soundEnabled ? 'Mute' : 'Unmute'}>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setSoundEnabled(!soundEnabled)}
+              className="w-8 h-8 rounded-full flex items-center justify-center text-sm hover:bg-white/5 transition-colors"
+              title={soundEnabled ? 'Mute' : 'Unmute'}
+            >
               {soundEnabled ? '🔊' : '🔇'}
             </button>
-            <div className="flex items-center gap-1">
-              <span className={`w-2 h-2 rounded-full ${connected ? 'bg-green-500' : 'bg-red-500'}`} />
-              <span className="text-xs text-gray-500">
-                {replaying ? 'Syncing...' : connected ? 'Live' : 'Offline'}
-              </span>
-            </div>
             {user ? (
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs text-gray-600 dark:text-gray-400">{user.name}</span>
-                <button onClick={() => { logout(); setUser(null); setUserPredictions([]); }} className="text-xs text-red-500">Exit</button>
+              <div className="flex items-center gap-2">
+                <div className="w-6 h-6 rounded-full bg-gradient-to-br from-cyan-400 to-blue-500 flex items-center justify-center text-[10px] font-bold text-white">
+                  {user.name?.charAt(0)?.toUpperCase()}
+                </div>
+                <button
+                  onClick={() => { logout(); setUser(null); setUserPredictions([]); }}
+                  className="text-[11px] text-slate-500 hover:text-red-400 transition-colors"
+                >
+                  Exit
+                </button>
               </div>
             ) : (
-              <button onClick={() => setShowAuth(true)} className="px-3 py-1 rounded-full bg-blue-500 text-white text-xs font-medium">
-                Log In
+              <button
+                onClick={() => setShowAuth(true)}
+                className="px-3 py-1 rounded-full text-[11px] font-semibold text-cyan-400 border border-cyan-400/30 hover:bg-cyan-400/10 transition-all"
+              >
+                Sign In
               </button>
             )}
           </div>
         </div>
       </header>
 
-      {/* Notification */}
+      {/* Notification Toast */}
       {notification && (
-        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 animate-bounce">
-          <div className="bg-black/80 text-white px-4 py-2 rounded-full text-sm font-medium shadow-lg backdrop-blur-sm">
-            {notification}
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 animate-slide-down">
+          <div className={`${getNotificationStyle()} text-white px-5 py-2 rounded-full text-[13px] font-semibold shadow-2xl border backdrop-blur-md`}>
+            {notification.text}
           </div>
         </div>
       )}
 
       {/* Main content */}
-      <main className="max-w-lg mx-auto px-4 py-4 pb-24 space-y-4">
-        <Scoreboard scorecard={scorecard} team1={TEAM1} team2={TEAM2} matchStatus={matchStatus} />
-        <ShareScore scorecard={scorecard} team1={TEAM1} team2={TEAM2} />
+      <main className="max-w-lg mx-auto px-3 pt-3 pb-20 space-y-3">
+        <Scoreboard scorecard={scorecard} team1={TEAM1} team2={TEAM2} matchStatus={matchStatus} connected={connected} />
 
-        {inningsSummary && (
-          <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-xl p-3">
-            <h4 className="text-xs font-semibold text-yellow-700 dark:text-yellow-400 uppercase mb-1">AI Innings Summary</h4>
-            <p className="text-sm text-yellow-800 dark:text-yellow-200">{inningsSummary}</p>
+        {/* Connection status */}
+        {replaying && (
+          <div className="flex items-center justify-center gap-2 py-1.5 text-[11px] text-cyan-400/60">
+            <svg className="animate-spin h-3 w-3" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>
+            Syncing missed balls...
           </div>
         )}
 
-        {tab === 'live' && (
-          <>
-            <ManhattanChart balls={balls} currentInnings={scorecard?.innings || 1} />
-            <BallFeed balls={balls} commentaries={commentaries} />
-          </>
+        <ShareScore scorecard={scorecard} team1={TEAM1} team2={TEAM2} />
+
+        {inningsSummary && (
+          <div className="rounded-xl p-3 border" style={{ background: 'rgba(234, 179, 8, 0.05)', borderColor: 'rgba(234, 179, 8, 0.15)' }}>
+            <h4 className="text-[10px] font-semibold text-yellow-500/80 uppercase tracking-[0.12em] mb-1">AI Innings Summary</h4>
+            <p className="text-[13px] text-yellow-200/80 leading-relaxed">{inningsSummary}</p>
+          </div>
         )}
 
-        {tab === 'scorecard' && (
-          <>
-            <ScorecardDetail balls={balls} team1={TEAM1} team2={TEAM2} />
-            <PartnershipTracker balls={balls} currentInnings={scorecard?.innings || 1} />
-          </>
-        )}
-        {tab === 'predictions' && (
-          <PredictionPanel
-            matchId={MATCH_ID}
-            currentInnings={scorecard?.innings || 1}
-            currentOver={scorecard?.currentOver || 0}
-            leaderboard={leaderboard}
-            userPredictions={userPredictions}
-            onPredictionMade={() => {
-              getMyPredictions(MATCH_ID).then(d => setUserPredictions(d.predictions)).catch(() => {});
-            }}
-          />
-        )}
-        {tab === 'chat' && <FanChat matchId={MATCH_ID} wsMessages={chatMessages} />}
-        {tab === 'ask' && (
-          <>
-            <VoiceAsk matchId={MATCH_ID} />
-            <AskMatch matchId={MATCH_ID} />
-          </>
-        )}
+        {/* Tab content */}
+        <div className="animate-fade-in">
+          {tab === 'live' && (
+            <div className="space-y-3">
+              <ManhattanChart balls={balls} currentInnings={scorecard?.innings || 1} />
+              <BallFeed balls={balls} commentaries={commentaries} />
+            </div>
+          )}
+
+          {tab === 'scorecard' && (
+            <div className="space-y-3">
+              <ScorecardDetail balls={balls} team1={TEAM1} team2={TEAM2} />
+              <PartnershipTracker balls={balls} currentInnings={scorecard?.innings || 1} />
+            </div>
+          )}
+
+          {tab === 'predictions' && (
+            <PredictionPanel
+              matchId={MATCH_ID}
+              currentInnings={scorecard?.innings || 1}
+              currentOver={scorecard?.currentOver || 0}
+              leaderboard={leaderboard}
+              userPredictions={userPredictions}
+              onPredictionMade={() => {
+                getMyPredictions(MATCH_ID).then(d => setUserPredictions(d.predictions)).catch(() => {});
+              }}
+            />
+          )}
+
+          {tab === 'chat' && <FanChat matchId={MATCH_ID} wsMessages={chatMessages} />}
+
+          {tab === 'ask' && (
+            <div className="space-y-3">
+              <VoiceAsk matchId={MATCH_ID} />
+              <AskMatch matchId={MATCH_ID} />
+            </div>
+          )}
+        </div>
       </main>
 
-      {/* Bottom nav */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 z-40 safe-area-pb">
+      {/* Bottom navigation */}
+      <nav className="fixed bottom-0 left-0 right-0 z-40 safe-area-pb" style={{ background: 'rgba(10, 14, 26, 0.95)', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)', borderTop: '1px solid rgba(148, 163, 184, 0.06)' }}>
         <div className="max-w-lg mx-auto flex">
-          {tabs.map(t => (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`flex-1 flex flex-col items-center py-2 transition-colors ${
-                tab === t.id ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400 hover:text-gray-600'
-              }`}
-            >
-              <span className="text-lg">{t.icon}</span>
-              <span className="text-[10px] font-medium mt-0.5">{t.label}</span>
-            </button>
-          ))}
+          {tabs.map(t => {
+            const isActive = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                className={`flex-1 flex flex-col items-center py-2.5 transition-all duration-200 relative ${
+                  isActive ? 'text-cyan-400' : 'text-slate-600 hover:text-slate-400'
+                }`}
+              >
+                {isActive && (
+                  <div className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-[2px] rounded-full bg-cyan-400 tab-indicator" />
+                )}
+                <span className="text-[17px] mb-0.5">{t.icon}</span>
+                <span className="text-[9px] font-semibold uppercase tracking-[0.1em]">{t.label}</span>
+              </button>
+            );
+          })}
         </div>
       </nav>
 
