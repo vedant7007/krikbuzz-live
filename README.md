@@ -2,7 +2,9 @@
 
 A real-time cricket match centre with AI-powered commentary, predictions, and fan engagement.
 
-**Live Demo**: [https://krikbuzz-live.vercel.app](https://krikbuzz-live.vercel.app)
+**Live Demo**: [https://krikbuzz-live-tawny-one.vercel.app](https://krikbuzz-live-tawny-one.vercel.app)
+
+**Backend API**: [https://krikbuzz-live-033c.onrender.com/api/health](https://krikbuzz-live-033c.onrender.com/api/health)
 
 ## What it does
 
