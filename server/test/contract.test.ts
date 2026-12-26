@@ -87,6 +87,19 @@ describe('accounts', () => {
     const forged = [jwt.sign({}, 'another-secret', { subject: user.id }), jwt.sign({}, SECRET, { subject: user.id, expiresIn: -5 }), jwt.sign({}, '', { subject: user.id, algorithm: 'none' }), 'rubbish', jwt.sign({}, SECRET, { subject: 'x' })];
     for (const t of forged) expect((await post(`${M}/chat`, { text: 'hi' }, t)).status).toBe(401);
   });
+  it('can end every session at once, but not on the shared test logins', async () => {
+    const fan = await newFan(s.url);
+    const again = await newFan(s.url);
+    expect((await get('/api/auth/me', fan.token)).json.user).toBeTruthy();
+    expect((await post('/api/auth/logout-everywhere', {})).status).toBe(401);
+    expect((await post('/api/auth/logout-everywhere', {}, fan.token)).status).toBe(200);
+    expect((await get('/api/auth/me', fan.token)).json.user).toBeNull();
+    expect((await post(`${M}/chat`, { text: 'still here?' }, fan.token)).status).toBe(401);
+    expect((await get('/api/auth/me', again.token)).json.user).toBeTruthy();
+    const shared = (await login(s.url, 'fan@krikbuzz.test', 'fan-demo-2026'))!;
+    expect((await post('/api/auth/logout-everywhere', {}, shared)).status).toBe(403);
+    expect((await get('/api/auth/me', shared)).json.user).toBeTruthy();
+  });
   it('a cookie works from our own pages only', async () => {
     const { token } = await newFan(s.url);
     const send = (headers: Record<string, string>) => call(s.url, 'POST', `${M}/chat`, { body: { text: 'hello there' }, headers: { Cookie: `kb_session=${token}`, ...headers } });
@@ -320,6 +333,12 @@ describe('the feed over WebSocket', () => {
     expect(f.closed).not.toBeNull();
     expect((await get('/api/health')).status).toBe(200);
   });
+  it('cuts off a socket that floods it', async () => {
+    const f = await Fan.open(`${s.ws}?matchId=demo`);
+    for (let i = 0; i < 100; i++) f.socket.send('{"type":"ping"}');
+    for (let i = 0; i < 100 && f.closed === null; i++) await sleep(20);
+    expect(f.closed).not.toBeNull();
+  });
 });
 
 describe('the website', () => {
@@ -329,6 +348,8 @@ describe('the website', () => {
     expect((JSON.parse(state) as MatchState).match.id).toBe('demo');
     expect(r.headers.get('content-security-policy')).toContain(`'sha256-${createHash('sha256').update('self.x=1').digest('base64')}'`);
     expect(r.headers.get('cache-control')).toBe('no-cache');
+    expect(r.headers.get('permissions-policy')).toContain('camera=()');
+    expect([r.headers.get('x-frame-options'), r.headers.get('x-content-type-options'), r.headers.get('x-powered-by')]).toEqual(['DENY', 'nosniff', null]);
     expect((await get('/login')).text).toContain('login');
     const lost = await get('/no-such-page');
     expect([lost.status, lost.text.includes('lost')]).toEqual([404, true]);

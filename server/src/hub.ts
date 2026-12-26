@@ -17,8 +17,9 @@ const MAX_BUFFERED = 1024 * 1024;     // a fan this far behind is dropped; they 
 const MAX_PER_IP = 200;
 const MAX_FANS = 3000;
 const PING_MS = 25_000;
+const MAX_MESSAGES = 30;              // a second. The site sends a handful; more than this is somebody flooding
 
-interface Fan { ip: string; alive: boolean; lastSeq: number; allowance: number; cheers: number; cheerWindow: number }
+interface Fan { ip: string; alive: boolean; lastSeq: number; allowance: number; cheers: number; messages: number; window: number }
 
 export class Hub {
   private wss: WebSocketServer;
@@ -57,7 +58,7 @@ export class Hub {
     if (open >= MAX_PER_IP || this.fans.size >= MAX_FANS) return ws.close(4029, 'Too many connections');
 
     this.audience.touch();
-    const fan: Fan = { ip, alive: true, lastSeq: this.model.seq, allowance: MAX_BUFFERED, cheers: 0, cheerWindow: 0 };
+    const fan: Fan = { ip, alive: true, lastSeq: this.model.seq, allowance: MAX_BUFFERED, cheers: 0, messages: 0, window: 0 };
     this.perIp.set(ip, open + 1);
     ws.on('pong', () => { fan.alive = true; });
     ws.on('close', () => {
@@ -66,7 +67,7 @@ export class Hub {
       if (left) this.perIp.set(ip, left); else this.perIp.delete(ip);
       this.audience.touch();
     });
-    ws.on('message', (raw) => this.onMessage(fan, String(raw)));
+    ws.on('message', (raw) => { if (this.flooding(fan)) ws.terminate(); else this.onMessage(fan, String(raw)); });
 
     // From here to fans.set() nothing may await.
     this.sendTo(ws, { type: 'hello', matchId: this.model.matchId, seq: this.model.seq, viewers: this.audience.viewers() + 1, serverTime: new Date().toISOString() });
@@ -81,13 +82,17 @@ export class Hub {
     this.fans.set(ws, fan);
   }
 
+  private flooding(fan: Fan): boolean {
+    const second = Math.floor(Date.now() / 1000);
+    if (fan.window !== second) { fan.window = second; fan.messages = 0; fan.cheers = 0; }
+    return ++fan.messages > MAX_MESSAGES;
+  }
+
   private onMessage(fan: Fan, raw: string) {
     fan.alive = true;
     let m: { type?: unknown; team?: unknown };
     try { m = JSON.parse(raw); } catch { return; }
     if (m?.type !== 'cheer' || (m.team !== 'GOL' && m.team !== 'KON')) return; // 'ping' needs no answer
-    const second = Math.floor(Date.now() / 1000);
-    if (fan.cheerWindow !== second) { fan.cheerWindow = second; fan.cheers = 0; }
     if (++fan.cheers <= 6) this.cheers[m.team as TeamId] += 1;
   }
 

@@ -128,6 +128,10 @@ const MIGRATIONS: { id: number; name: string; sql: string }[] = [
       CREATE TABLE settings (key text PRIMARY KEY, value jsonb NOT NULL);
       CREATE TABLE ai_usage (day date PRIMARY KEY, calls integer NOT NULL DEFAULT 0, usd double precision NOT NULL DEFAULT 0);`,
   },
+  {
+    id: 3, name: 'sessions can be ended',
+    sql: 'ALTER TABLE users ADD COLUMN session_version integer NOT NULL DEFAULT 0;',
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

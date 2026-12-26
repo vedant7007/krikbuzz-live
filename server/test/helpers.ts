@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'child_process';
+import { randomBytes } from 'crypto';
 import { createServer, type Server } from 'http';
 import net from 'net';
 import path from 'path';
@@ -8,7 +9,7 @@ import type { ServerMessage } from '../src/types';
 
 /** Contract tests talk to a real server process and a real Postgres, exactly as a judge would. */
 export const PG = process.env.TEST_PG_URL ?? 'postgresql://krik@127.0.0.1:5544';
-export const SECRET = 'test-secret-that-is-long-enough-to-pass-0123456789';
+export const SECRET = randomBytes(32).toString('hex');
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function sql(database: string, text: string, params: unknown[] = []) {

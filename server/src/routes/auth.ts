@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { App } from '../app';
-import { COOKIE, HttpError, cookieOptions, ipOf, limit, parse, whoIs } from '../http';
+import { COOKIE, HttpError, cookieOptions, ipOf, limit, parse, requireAuth, whoIs } from '../http';
 import { Users } from '../users';
 import type { User } from '../types';
 
@@ -33,7 +33,11 @@ export function authRoutes(app: App) {
     const tries = `login:${ipOf(req)}:${body.email}`;
     await limit(app, res, tries, 10, 300_000, 'Too many tries. Wait a few minutes and try again.');
     const user = await app.users.login(body.email, body.password);
-    if (!user) throw new HttpError(401, 'Wrong email or password', 'bad_login');
+    if (!user) {
+      // One list of leaked passwords tried against many accounts stays under the limit above, so wrong ones are also counted per network.
+      await limit(app, res, `login-wrong:${ipOf(req)}`, 60, 900_000, 'Too many wrong passwords from this network. Try again in a few minutes.');
+      throw new HttpError(401, 'Wrong email or password', 'bad_login');
+    }
     await app.limits.clear(tries); // only wrong passwords add up
     const token = start(user);
     res.cookie(COOKIE, token, { ...cookieOptions, maxAge: Users.cookieMs }).json({ token, user });
@@ -43,5 +47,12 @@ export function authRoutes(app: App) {
   r.get('/me', async (req, res) => { res.json({ user: await whoIs(app, req) }); });
 
   r.post('/logout', (_req, res) => { res.clearCookie(COOKIE, cookieOptions).json({ ok: true }); });
+
+  r.post('/logout-everywhere', requireAuth(app), async (req, res) => {
+    // The two published logins are shared, and one visitor must not be able to throw the others out.
+    if (req.user!.email.endsWith('@krikbuzz.test')) throw new HttpError(403, 'This is a shared test account, so that is switched off here', 'shared_account');
+    await app.users.endSessions(req.user!);
+    res.clearCookie(COOKIE, cookieOptions).json({ ok: true });
+  });
   return r;
 }

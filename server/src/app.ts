@@ -55,7 +55,10 @@ export function createHttp(app: App) {
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     xFrameOptions: { action: 'deny' },
   }));
-  web.use((_req, res, next) => { res.setHeader('Content-Security-Policy', policy()); next(); });
+  web.use((_req, res, next) => { res.setHeader('Content-Security-Policy', policy());
+    // The microphone is for asking by voice. Nothing else is ever used.
+    res.setHeader('Permissions-Policy', 'microphone=(self), camera=(), geolocation=(), payment=(), usb=()');
+    next(); });
   web.use(compression());
 
   // Any tool may read the API or use a Bearer token. Cookies are only accepted from origins we name.

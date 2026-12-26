@@ -64,7 +64,7 @@ export class Push {
     const w = k.wicket!;
     const body = `${k.team} ${k.score} after ${k.over} overs. Bowler: ${k.bowler}.`;
     for (const s of this.subs.values()) {
-      if (Date.now() - s.at < ACTIVE_MS) void this.send(s.subscription, { title: `Wicket! ${w.batter} ${w.how} for ${w.runs}`, body, tag: 'wicket', url: '/' });
+      if (Date.now() - s.at < ACTIVE_MS) void this.send(s.subscription, { title: `Wicket! ${w.batter} ${w.how} for ${w.runs}`, body, tag: 'wicket', url: '/match' });
     }
   }
 
@@ -72,7 +72,7 @@ export class Push {
   async test(endpoint: string): Promise<boolean | null> {
     const s = this.subs.get(endpoint);
     if (!s) return null;
-    return this.send(s.subscription, { title: 'Wicket alerts are on', body: 'You will hear from us the moment a wicket falls.', tag: 'wicket', url: '/' });
+    return this.send(s.subscription, { title: 'Wicket alerts are on', body: 'You will hear from us the moment a wicket falls.', tag: 'wicket', url: '/match' });
   }
 
   private async send(subscription: PushSubscription, payload: object): Promise<boolean> {

@@ -51,6 +51,7 @@ const leadership = new Leadership(async () => {
 }, () => feed.stop());
 
 const server = createServer(createHttp(app));
+server.requestTimeout = 20_000;   // nobody needs longer than this to send 16 kB
 server.keepAliveTimeout = 65_000; // longer than the proxy in front keeps idle connections
 server.on('error', (err) => { log.error('http', 'cannot listen', err); process.exit(1); });
 hub.attach(server);

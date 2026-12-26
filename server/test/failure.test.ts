@@ -155,7 +155,7 @@ describe('moving from the first version of the database', () => {
       await s.stop();
     }
     expect((await sql('krik_old', 'SELECT count(*)::int AS n FROM legacy_balls'))[0].n).toBe(1);
-    expect((await sql('krik_old', 'SELECT id FROM schema_migrations ORDER BY id')).map((r) => r.id)).toEqual([1, 2]);
+    expect((await sql('krik_old', 'SELECT id FROM schema_migrations ORDER BY id')).map((r) => r.id)).toEqual([1, 2, 3]);
   });
 });
 
@@ -163,7 +163,7 @@ describe('with an LLM', () => {
   const quiet = { ANTHROPIC_API_KEY: 'test-key' };
   it('uses it for commentary, chat, questions and summaries, and checks what it says', async () => {
     const llm = await fakeLlm((system, user) => {
-      if (system.includes('one line for one ball')) {
+      if (system.includes('You get one ball as JSON')) {
         const k = JSON.parse(user);
         const s = (n: string) => n.split(' ').slice(1).join(' ');
         // Every third ball it lies about the score.

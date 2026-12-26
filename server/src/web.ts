@@ -25,9 +25,11 @@ function loadPage(file: string): Page | null {
   return page;
 }
 
+/** 'self' covers a socket on the same address in current browsers; older Safari needs it spelled out. */
+const ownSocket = config.externalUrl ? config.externalUrl.replace(/^http/, 'ws') : 'ws: wss:';
 export const policy = (scripts: string[] = []) => [
   "default-src 'self'", `script-src 'self' ${scripts.join(' ')}`.trim(), "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:", "font-src 'self' data: blob:", "media-src 'self' data: blob:", "connect-src 'self' ws: wss:",
+  "img-src 'self' data: blob:", "font-src 'self' data: blob:", "media-src 'self' data: blob:", `connect-src 'self' ${ownSocket}`.trim(),
   "worker-src 'self' blob:", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
 ].join('; ');
 
