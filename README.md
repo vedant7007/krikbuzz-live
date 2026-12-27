@@ -92,6 +92,7 @@ Errors are JSON: `{ "error": "text for people", "code": "for_programs" }`. Log i
 | M4 | Over predictions with lock, scoring and live leaderboard | Done |
 | M5 | Chat with rate limit and moderation | Done |
 | M6 | Commentary for every ball; Ask the Match from stored data only | Done |
+| M7 | Works from small phones to desktops, with loading, empty, error and offline states; full keyboard use, named controls and a skip link | Done |
 | G1 | Several servers over Redis pub/sub, with failover | Done, tested with two local servers. The live site runs one |
 | G2 | Innings summary with exactly three highlights | Done |
 | Bonus | Wicket alerts by web push (Account page, with a test button) | Done |
